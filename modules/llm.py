@@ -1,7 +1,7 @@
 #IMPORT
 import os
-import modules.costanti as c
-import modules.tools as t
+import modules.costanti as costanti
+import modules.tools as tools
 from functools import cache
 from pydantic import BaseModel
 from typing import Type, TypeVar, Optional
@@ -15,14 +15,15 @@ class ApiLLM:
 
     def __init__(self, api_key: str):
         self._chat = ChatOpenAI(
-            model= c.MODEL_NAME,
-            base_url= c.LLM_API_BASE_URL,
+            model= costanti.MODEL_NAME,
+            base_url= costanti.LLM_API_BASE_URL,
             api_key=api_key,
             temperature=0,
-            max_tokens=8192,
+            max_tokens=2048,
+            max_retries=6,
             reasoning_effort="low"
         )
-        self._chat_with_tools = self._chat.bind_tools(t.TOOL_SCHEMAS, tool_choice="auto")
+        self._chat_with_tools = self._chat.bind_tools(tools.TOOL_SCHEMAS, tool_choice="auto")
 
     @property
     def chat_model(self) -> ChatOpenAI:

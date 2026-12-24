@@ -1,6 +1,6 @@
 #IMPORT
 import json
-import modules.tools as t
+import modules.tools as tools
 from modules.llm import get_llm
 from pydantic import BaseModel, Field
 
@@ -59,6 +59,11 @@ Rispondi SEMPRE in JSON rispettando questo schema:
 {json.dumps(Critique.model_json_schema(), indent=4)}
 
 Se quality_score >= 7 e non ci sono problemi gravi, imposta is_satisfactory: true.
+Se la risposta non fornisce le informazioni richieste a causa di un errore di un tool,
+quality_score deve essere <= 3 e is_satisfactory false. Suggerisci un tool alternativo
+tra: cerca_documenti, leggi_kpi, leggi_segnalazioni.
+Se invece i tool hanno funzionato e il dato non esiste nei documenti, dirlo
+chiaramente è una risposta corretta.
 """
 
 # ReAct Agent
@@ -107,9 +112,9 @@ def react_agent(
             tool_args = tool_call["args"]        # già un dict, niente json.loads
             print(f"\t🔧 Action: {tool_name}({tool_args})")
 
-            if tool_name in t.TOOL_FUNCTIONS:
+            if tool_name in tools.TOOL_FUNCTIONS:
                 try:
-                    result = t.TOOL_FUNCTIONS[tool_name](**tool_args)
+                    result = tools.TOOL_FUNCTIONS[tool_name](**tool_args)
                 except Exception as e:
                     result = {"error": f"{type(e).__name__}: {e}"}
             else:

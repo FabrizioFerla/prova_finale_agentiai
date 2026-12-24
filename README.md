@@ -27,11 +27,11 @@ L'intero progetto è diviso in due fasi:
 
 Ogni esecuzione della fase offline ricostruisce da zero la collezione di Chroma e l'archivio JSON
 
-![intero_flusso](./grafico/intero_flusso.png)
+![intero_flusso](./graphs/intero_flusso.png)
 
 ## Fase Offline
 
-![offline](./grafico/offline.png)
+![offline](./graphs/offline.png)
 
 Il flusso offline è pensato per essere effettuato una volta sola su tutti i documenti PDF presenti nella cartella Documents.
 Il flusso inizia dal caricamanento di tutti i PDF (__list_pdfs__) in una lista di __Path__presenti nella cartella __documents/__. 
@@ -113,6 +113,6 @@ Per calcolare i KPI e le segnalazioni abbiamo bisogno dei dati presenti sia nell
 
 ## Fase Online
 
-![online](./grafico/online.png)
+![online](./graphs/online.png)
 
 TO DO

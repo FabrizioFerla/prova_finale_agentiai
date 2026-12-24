@@ -2,7 +2,7 @@
 import re
 import json
 import tiktoken
-import modules.costanti as c
+import modules.costanti as costanti
 from modules.llm import get_llm
 from pathlib import Path
 from typing import Literal
@@ -16,7 +16,7 @@ from llama_index.core.node_parser import SentenceSplitter
 from docling_core.types.doc import DocItemLabel, TableItem, TextItem
 from langchain_text_splitters import RecursiveCharacterTextSplitter
 
-_enc = tiktoken.get_encoding(c.MODEL_ENCODING)
+_enc = tiktoken.get_encoding(costanti.MODEL_ENCODING)
 
 #CLASSI
 
@@ -45,7 +45,7 @@ class Metadata(BaseModel):
 
 class Abbinamento(BaseModel):
     etichetta: str
-    kpi: c.KPI_STANDARD
+    kpi: costanti.KPI_STANDARD
 
 class Abbinamenti(BaseModel):
     risultati: list[Abbinamento]
@@ -125,7 +125,7 @@ def parsing_pdf(file_path: Path, converter: DocumentConverter) -> tuple[list[Tab
 
     return tables, texts
 
-def parse_corpus(folder: Path = c.DOCUMENTS) -> tuple[list[TableModel], list[TextModel]]:
+def parse_corpus(folder: Path = costanti.DOCUMENTS) -> tuple[list[TableModel], list[TextModel]]:
     """Esegue il parsing di tutti i PDF della cartella."""
     converter = DocumentConverter()
     tables, texts = [], []
@@ -178,11 +178,11 @@ def _trova_pagina(frase: str, source: str, texts: list[TextModel],
 # Divisione dei documenti in blocchi per l'LLM
 def count_tokens(text: str) -> int:
     """Stima dei token del testo (per eccesso)."""
-    return int(len(_enc.encode(text)) * (1 + c.MARGINE_TOKENIZER))
+    return int(len(_enc.encode(text)) * (1 + costanti.MARGINE_TOKENIZER))
 
 def _budget(istruzioni: str) -> int:
     """Token disponibili per il documento, tolte le istruzioni del prompt."""
-    budget = c.MAX_INPUT_TOKENS - count_tokens(istruzioni)
+    budget = costanti.MAX_INPUT_TOKENS - count_tokens(istruzioni)
     if budget < 500:
         raise ValueError("Le istruzioni occupano quasi tutto il contesto: aumenta MAX_INPUT_TOKENS")
     return budget
@@ -321,10 +321,10 @@ def check_totals(tables: list[TableModel]) -> list[Segnalazione]:
                     continue
 
                 parziale, voci = sum(voci), []
-                if subtotali and not _diversi(valore, sum(subtotali) + parziale, c.TOLLERANZA_QUADRATURA):
+                if subtotali and not _diversi(valore, sum(subtotali) + parziale, costanti.TOLLERANZA_QUADRATURA):
                     subtotali = []                                 # totale generale che torna
                     continue
-                if _diversi(valore, parziale, c.TOLLERANZA_QUADRATURA):
+                if _diversi(valore, parziale, costanti.TOLLERANZA_QUADRATURA):
                     segnalazioni.append(Segnalazione(
                         tipo="quadratura", origine="codice", documenti=[table.source],
                         anno=anno, pagina=table.page,
@@ -368,7 +368,7 @@ def compute_and_check(facts: list[dict], abbinamenti: dict[str, str],
     coppie = sorted({(d, a) for d, a, _ in letti})                    # ogni coppia documento-anno
 
     for doc, anno in coppie:
-        for kpi, (ingressi, funzione, formula, schema) in c.FORMULE.items():
+        for kpi, (ingressi, funzione, formula, schema) in costanti.FORMULE.items():
             dati = [valore(doc, anno + scarto, nome) for nome, scarto in ingressi]
             if any(d is None for d in dati):                           # manca un dato: non si calcola
                 continue
@@ -398,7 +398,7 @@ def compute_and_check(facts: list[dict], abbinamenti: dict[str, str],
         per_kpi[(anno, nome)].append((doc, v["valore"]))
     for (anno, nome), valori in per_kpi.items():
         primo = valori[0][1]
-        if any(_diversi(primo, v, c.TOLLERANZA_DOCUMENTI) for _, v in valori[1:]):
+        if any(_diversi(primo, v, costanti.TOLLERANZA_DOCUMENTI) for _, v in valori[1:]):
             elenco = "; ".join(f"{doc}: {round(v, 2)}" for doc, v in valori)
             segnalazioni.append(Segnalazione(
                 tipo="incoerenza_documenti", origine="codice", documenti=[doc for doc, _ in valori],
@@ -410,7 +410,7 @@ def compute_and_check(facts: list[dict], abbinamenti: dict[str, str],
     for (doc, anno, nome), fatti in occorrenze.items():
         distinti = []
         for f in fatti:
-            if all(_diversi(f["value"], d["value"], c.TOLLERANZA_INTERNA) for d in distinti):
+            if all(_diversi(f["value"], d["value"], costanti.TOLLERANZA_INTERNA) for d in distinti):
                 distinti.append(f)
         if len(distinti) > 1:
             elenco = "; ".join(f"{round(d['value'], 2)} ('{d['label']}')" for d in distinti)
@@ -424,7 +424,7 @@ def compute_and_check(facts: list[dict], abbinamenti: dict[str, str],
     # 3b. valore dichiarato diverso da quello ricalcolato
     for (doc_c, anno, nome), c in calcolati.items():
         for doc, v in per_kpi.get((anno, nome), []):
-            if not _diversi(v, c["valore"], c.TOLLERANZA_CALCOLO):
+            if not _diversi(v, c["valore"], costanti.TOLLERANZA_CALCOLO):
                 continue
             tipo = "calcolo_errato" if doc_c == doc else "incoerenza_documenti"
             segnalazioni.append(Segnalazione(
@@ -438,11 +438,11 @@ def compute_and_check(facts: list[dict], abbinamenti: dict[str, str],
     # 3c. covenant: PFN/EBITDA (calcolato o letto) sopra la soglia contrattuale
     for doc, anno in coppie:
         c = valore(doc, anno, "pfn_ebitda")
-        if c and c["valore"] > c.SOGLIA_COVENANT:
+        if c and c["valore"] > costanti.SOGLIA_COVENANT:
             segnalazioni.append(Segnalazione(
                 tipo="covenant", origine="codice", documenti=[doc], anno=anno, kpi="pfn_ebitda",
                 descrizione=f"PFN/EBITDA = {round(c['valore'], 2)}x supera la soglia "
-                            f"di {c.SOGLIA_COVENANT}x" + (f" ({c['calcolo']})" if "calcolo" in c else ""),
+                            f"di {costanti.SOGLIA_COVENANT}x" + (f" ({c['calcolo']})" if "calcolo" in c else ""),
                 fonti=c["fonti"],
             ))
 
@@ -501,7 +501,7 @@ def extract_kpis(tables: list[TableModel], texts: list[TextModel]) -> dict:
     risultato["abbinamenti"] = abbinamenti
     return risultato
 
-def save_archive(risultato: dict, path: Path = c.ARCHIVE) -> None:
+def save_archive(risultato: dict, path: Path = costanti.ARCHIVE) -> None:
     """Salva KPI, segnalazioni e abbinamenti in un file JSON."""
     path.parent.mkdir(parents=True, exist_ok=True)
     with open(path, "w", encoding="utf-8") as f:
@@ -556,7 +556,7 @@ def table_to_nodes(tables: list[TableModel]) -> list[TextNode]:
 
 # PIPELINE OFFLINE
 def run_offline() -> VectorStoreIndex:
-    tables, texts = parse_corpus(c.DOCUMENTS)
+    tables, texts = parse_corpus(costanti.DOCUMENTS)
 
     risultato = extract_kpis(tables, texts)
     save_archive(risultato)
