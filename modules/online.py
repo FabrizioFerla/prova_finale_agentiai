@@ -43,6 +43,10 @@ Sei un assistente per l'analisi di documenti finanziari. Segui lo schema ReAct: 
 - Se l'informazione non si trova, dillo chiaramente.
 - Se la domanda non richiede i documenti (es. un saluto), rispondi direttamente.
 - Rispondi nella lingua dell'utente.
+- PFN significa "Posizione Finanziaria Netta".
+- Per spiegare i calcoli usa solo "calcolo" e "passaggi" restituiti dal tool. Non introdurre valori o ipotesi assenti dai dati.
+- PFN/EBITDA e copertura oneri sono multipli: esprimi valori e variazioni con "x", non in punti percentuali.
+- Scrivi le formule in testo semplice, senza LaTeX.
 """
 
 REFLECTOR_PROMPT = f"""Sei un critico esperto che valuta le risposte degli agenti AI.
@@ -64,6 +68,8 @@ quality_score deve essere <= 3 e is_satisfactory false. Suggerisci un tool alter
 tra: cerca_documenti, leggi_kpi, leggi_segnalazioni.
 Se invece i tool hanno funzionato e il dato non esiste nei documenti, dirlo
 chiaramente è una risposta corretta.
+- Ricontrolla ogni calcolo scritto nella risposta, non solo il risultato finale.
+- Se la risposta contiene un dato inventato, un calcolo errato o un termine finanziario sbagliato, "soddisfacente" deve essere False, qualunque sia il punteggio.
 """
 
 # ReAct Agent

@@ -102,9 +102,74 @@ def leggi_segnalazioni(anno: int | None = None, kpi: str | None = None) -> dict:
     return {"totale": len(risultati), "risultati": risultati}
 
 
-def simula_scenario() -> dict:
-    pass
+def calcola_kpi(corrente: dict, precedente: dict) -> dict:
+    """Calcola tutti i KPI di FORMULE.
 
+    Ogni voce è (nome, offset): 0 = anno corrente, -1 = anno precedente.
+    """
+    valori = {0: dict(corrente), -1: dict(precedente)}
+    risultati = {}
+
+    for nome, (voci, funzione, formula, modello) in costanti.FORMULE.items():
+        argomenti = [valori[offset].get(voce) for voce, offset in voci]
+
+        if None in argomenti:
+            valore, calcolo = None, "dati mancanti"
+        else:
+            calcolo = modello.format(*(f"{a:.2f}" for a in argomenti))
+            try:
+                valore = round(funzione(*argomenti), 2)
+            except ZeroDivisionError:
+                valore = None
+
+        valori[0][nome] = valore  # rende il KPI disponibile ai successivi (pfn -> pfn_ebitda)
+        risultati[nome] = {"valore": valore, "formula": formula, "calcolo": calcolo}
+
+    return risultati
+
+def simula_scenario(ricavi: float, ricavi_precedenti: float, ebitda: float, debiti_lungo: float,
+                    debiti_breve: float, liquidita: float, oneri_finanziari: float,
+                    delta_ricavi: float = 0, delta_costi: float = 0, delta_tassi: float = 0) -> dict:
+    """Confronta i KPI di partenza con quelli ottenuti variando ricavi, costi e tassi.
+
+    I costi operativi (ricavi - EBITDA) variano solo con delta_costi, non con i ricavi.
+    """
+    oneri = abs(oneri_finanziari)
+    costi = ricavi - ebitda
+    nuovi_ricavi = ricavi * (1 + delta_ricavi / 100)
+
+    voci_base = {"ricavi": ricavi, "ebitda": ebitda, "debiti_lungo": debiti_lungo,
+                 "debiti_breve": debiti_breve, "liquidita": liquidita, "oneri_finanziari": oneri}
+    voci_scenario = {
+        **voci_base,
+        "ricavi": nuovi_ricavi,
+        "ebitda": nuovi_ricavi - costi * (1 + delta_costi / 100),
+        "oneri_finanziari": max(0, oneri + (debiti_lungo + debiti_breve) * delta_tassi / 100),
+    }
+
+    precedente = {"ricavi": ricavi_precedenti}
+    base = calcola_kpi(voci_base, precedente)
+    scenario = calcola_kpi(voci_scenario, precedente)
+
+    variazioni = {}
+    for nome in base:
+        prima, dopo = base[nome]["valore"], scenario[nome]["valore"]
+        variazioni[nome] = None if None in (prima, dopo) else round(dopo - prima, 2)
+    
+    debiti = debiti_lungo + debiti_breve
+    passaggi = {
+        "ebitda": f"{nuovi_ricavi:.2f} - {costi:.2f} * (1 + {delta_costi} / 100) = {voci_scenario['ebitda']:.2f}",
+        "oneri_finanziari": f"{oneri:.2f} + {debiti:.2f} * {delta_tassi} / 100 = {voci_scenario['oneri_finanziari']:.2f}",
+    }
+
+    return {
+        "ipotesi": {"delta_ricavi": delta_ricavi, "delta_costi": delta_costi, "delta_tassi": delta_tassi},
+        "base": base,
+        "passaggi": passaggi,
+        "scenario": scenario,
+        "variazioni": variazioni,
+    }
+    
 class CercaDocumentiInput(BaseModel):
     query: str = Field(
             ...,
@@ -124,8 +189,31 @@ class LeggiSegnalazioniInput(BaseModel):
     anno: int | None = Field(None, description="Anno, es. 2025. Impostalo sempre se la domanda indica un anno.")
     kpi: str | None = Field(None, description="Nome del KPI, solo se la domanda ne cita uno.")
 
+from pydantic import BaseModel, ConfigDict, Field
+
+
 class SimulaScenarioInput(BaseModel):
-    pass
+    """Voci di bilancio di partenza e variazioni da applicare nello scenario."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    ricavi: float = Field(ge=0, description="Ricavi dell'anno corrente, in euro")
+    ricavi_precedenti: float = Field(ge=0, description="Ricavi dell'anno precedente, in euro")
+    ebitda: float = Field(description="EBITDA dell'anno corrente, in euro; può essere negativo")
+    debiti_lungo: float = Field(ge=0, description="Debiti finanziari a lungo termine, in euro")
+    debiti_breve: float = Field(ge=0, description="Debiti finanziari a breve termine, in euro")
+    liquidita: float = Field(ge=0, description="Disponibilità liquide, in euro")
+    oneri_finanziari: float = Field(description="Oneri finanziari annui, in euro; il segno viene ignorato")
+
+    delta_ricavi: float = Field(
+        default=0, ge=-100, description="Variazione percentuale dei ricavi, es. -10 per un calo del 10%"
+    )
+    delta_costi: float = Field(
+        default=0, ge=-100, description="Variazione percentuale dei costi operativi, es. 5 per un aumento del 5%"
+    )
+    delta_tassi: float = Field(
+        default=0, description="Variazione dei tassi in punti percentuali, es. 1.5 per passare dal 3% al 4,5%"
+    )
 
 TOOL_SCHEMAS = [
     pydantic_to_tool_schema("cerca_documenti", "Cerca nei documenti finanziari i passaggi e le tabelle rilevanti, con fonte e pagina.", CercaDocumentiInput),
