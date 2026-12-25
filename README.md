@@ -115,4 +115,21 @@ Per calcolare i KPI e le segnalazioni abbiamo bisogno dei dati presenti sia nell
 
 ![online](./graphs/online.png)
 
-TO DO
+La fase online è la parte più importante in cui l'analista finaziario pone le domande in linguaggio naturare a un agente ReAct. L'agente ha a disposizione dei tool che in base alla domanda che gli viene posta dall'analista decide quale tool chiamare, ragiona e ne osserva il risutlato fino a creare una risposta.
+
+I tool disponibili per l'agente sono:
+
+1. **cerca_documenti**: cerca informazioni nei documenti
+2. **leggi_kpi**: legge gli indicatori finanziari
+3. **leggi_segnalazioni**: legge le segnalazioni
+4. **simula_scenario**: simula scenari ipotetici
+
+La risposta data dall'agente passa per 2 veriche:
+
+1. **Controolo da Codice**: esegue dei controlli automatici verificando la risposta, che i tool  non sono andati tutti in errore e che i valori numerici siano accompagnati dalla pagina
+2. **Critico LLM**: solo se il controllo precedente è superato, il moodello linguistico valuta completezza accuratezza nella risposta.
+
+Il flusso termina in uno di questi modi:
+
+- **Risposta con citazioni**: se entrambi i controlli sono stati soddisfatti
+- **Risposta con avviso (da verificare)**: se dopo il secondo tentativo restano problemi. In questo modo l'analista sa dove verificare

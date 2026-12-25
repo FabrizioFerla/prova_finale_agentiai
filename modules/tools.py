@@ -1,6 +1,7 @@
 #IMPORT
 import json
 import chromadb
+import modules.model as model
 import modules.costanti as costanti
 from modules.storage import get_embed_model
 from functools import cache
@@ -68,7 +69,6 @@ def load_documents() -> list[dict]:
 
   return archive_records
 
-
 @cache
 def extract_data(key: str) -> list[dict]:
     """Restituisce il contenuto associato alla chiave richiesta."""
@@ -89,7 +89,6 @@ def leggi_kpi() -> dict:
             for k in kpis
         ]}
 
-
 def leggi_segnalazioni(anno: int | None = None, kpi: str | None = None) -> dict:
     """Restituisce le segnalazioni, filtrate per anno e/o KPI."""
     campi = ("id", "tipo", "descrizione", "anno", "kpi", "verificata", "fonti", "documenti")
@@ -100,7 +99,6 @@ def leggi_segnalazioni(anno: int | None = None, kpi: str | None = None) -> dict:
         and (kpi is None or kpi.lower() in str(s["kpi"] or "").lower())
     ]
     return {"totale": len(risultati), "risultati": risultati}
-
 
 def calcola_kpi(corrente: dict, precedente: dict) -> dict:
     """Calcola tutti i KPI di FORMULE.
@@ -169,57 +167,12 @@ def simula_scenario(ricavi: float, ricavi_precedenti: float, ebitda: float, debi
         "scenario": scenario,
         "variazioni": variazioni,
     }
-    
-class CercaDocumentiInput(BaseModel):
-    query: str = Field(
-            ...,
-            min_length=1,
-            description=(
-                "Domanda o parole chiave da cercare nei documenti. "
-                "Deve essere specifica e autosufficiente: includi entità, "
-                "metrica e periodo, se noti. Es: 'ricavi netti 2023 Gruppo X'."
-            ),
-        )
-
-class LeggiKpiInput(BaseModel):
-    """leggi_kpi non richiede parametri."""
-
-
-class LeggiSegnalazioniInput(BaseModel):
-    anno: int | None = Field(None, description="Anno, es. 2025. Impostalo sempre se la domanda indica un anno.")
-    kpi: str | None = Field(None, description="Nome del KPI, solo se la domanda ne cita uno.")
-
-from pydantic import BaseModel, ConfigDict, Field
-
-
-class SimulaScenarioInput(BaseModel):
-    """Voci di bilancio di partenza e variazioni da applicare nello scenario."""
-
-    model_config = ConfigDict(extra="forbid")
-
-    ricavi: float = Field(ge=0, description="Ricavi dell'anno corrente, in euro")
-    ricavi_precedenti: float = Field(ge=0, description="Ricavi dell'anno precedente, in euro")
-    ebitda: float = Field(description="EBITDA dell'anno corrente, in euro; può essere negativo")
-    debiti_lungo: float = Field(ge=0, description="Debiti finanziari a lungo termine, in euro")
-    debiti_breve: float = Field(ge=0, description="Debiti finanziari a breve termine, in euro")
-    liquidita: float = Field(ge=0, description="Disponibilità liquide, in euro")
-    oneri_finanziari: float = Field(description="Oneri finanziari annui, in euro; il segno viene ignorato")
-
-    delta_ricavi: float = Field(
-        default=0, ge=-100, description="Variazione percentuale dei ricavi, es. -10 per un calo del 10%"
-    )
-    delta_costi: float = Field(
-        default=0, ge=-100, description="Variazione percentuale dei costi operativi, es. 5 per un aumento del 5%"
-    )
-    delta_tassi: float = Field(
-        default=0, description="Variazione dei tassi in punti percentuali, es. 1.5 per passare dal 3% al 4,5%"
-    )
 
 TOOL_SCHEMAS = [
-    pydantic_to_tool_schema("cerca_documenti", "Cerca nei documenti finanziari i passaggi e le tabelle rilevanti, con fonte e pagina.", CercaDocumentiInput),
-    pydantic_to_tool_schema("leggi_kpi","Restituisce i KPI finanziari estratti dai documenti, con anno, valore e fonti.",LeggiKpiInput),
-    pydantic_to_tool_schema("leggi_segnalazioni","Restituisce le anomalie rilevate nei documenti: errori di quadratura nelle tabelle e valori incoerenti tra documenti diversi, con anno, KPI e fonti.", LeggiSegnalazioniInput),
-    pydantic_to_tool_schema("simula_scenario", "Makes a reservation at the given restaurant", SimulaScenarioInput),
+    pydantic_to_tool_schema("cerca_documenti", "Cerca nei documenti finanziari i passaggi e le tabelle rilevanti, con fonte e pagina.", model.CercaDocumentiInput),
+    pydantic_to_tool_schema("leggi_kpi","Restituisce i KPI finanziari estratti dai documenti, con anno, valore e fonti.",model.LeggiKpiInput),
+    pydantic_to_tool_schema("leggi_segnalazioni","Restituisce le anomalie rilevate nei documenti: errori di quadratura nelle tabelle e valori incoerenti tra documenti diversi, con anno, KPI e fonti.", model.LeggiSegnalazioniInput),
+    pydantic_to_tool_schema("simula_scenario", "Makes a reservation at the given restaurant", model.SimulaScenarioInput),
 ]
 
 TOOL_FUNCTIONS = {

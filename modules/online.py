@@ -1,36 +1,9 @@
 #IMPORT
 import json
+import re
 import modules.tools as tools
+import modules.model as model
 from modules.llm import get_llm
-from pydantic import BaseModel, Field
-
-
-#CLASSI
-class Problem(BaseModel):
-    type_: str = Field(description="Problem type: completeness | accuracy | coherence | usefulness")
-    description: str = Field(description="Description of the problem found")
-
-
-class Critique(BaseModel):
-    quality_score: int = Field(description="Quality score from 0 to 10")
-    is_satisfactory: bool = Field(description="True if the answer is acceptable (score >= 7)")
-    problems: list[Problem] = Field(default_factory=list, description="List of problems found")
-    suggestions: list[str] = Field(default_factory=list, description="Suggestions for improvement")
-    judgment: str = Field(description="Brief motivation for the score")
-
-class ReflexionEntry(BaseModel):
-    """A single iteration in the Reflexion journal."""
-    iteration: int
-    answer: str
-    trace: list[dict]
-    critique: Critique
-
-class ReflexionResult(BaseModel):
-    """Complete result of a Reflexion execution."""
-    final_answer: str
-    iterations: int
-    final_score: int
-    history: list[ReflexionEntry]
 
 #FASE ONLINE
 
@@ -60,7 +33,7 @@ Valuta la risposta secondo questi criteri:
 4. UTILITÀ: risponde davvero alla domanda posta?
 
 Rispondi SEMPRE in JSON rispettando questo schema:
-{json.dumps(Critique.model_json_schema(), indent=4)}
+{json.dumps(model.Critique.model_json_schema(), indent=4)}
 
 Se quality_score >= 7 e non ci sono problemi gravi, imposta is_satisfactory: true.
 Se la risposta non fornisce le informazioni richieste a causa di un errore di un tool,
@@ -69,7 +42,7 @@ tra: cerca_documenti, leggi_kpi, leggi_segnalazioni.
 Se invece i tool hanno funzionato e il dato non esiste nei documenti, dirlo
 chiaramente è una risposta corretta.
 - Ricontrolla ogni calcolo scritto nella risposta, non solo il risultato finale.
-- Se la risposta contiene un dato inventato, un calcolo errato o un termine finanziario sbagliato, "soddisfacente" deve essere False, qualunque sia il punteggio.
+- Se la risposta contiene un dato inventato, un calcolo errato o un termine finanziario sbagliato, "is_satisfactory" deve essere False, qualunque sia il punteggio.
 """
 
 # ReAct Agent
@@ -85,7 +58,6 @@ def react_agent(
     Args:
         question: La richiesta dell'utente in linguaggio naturale.
         system_prompt: Il system prompt da usare.
-        superficial: Se True, usa un prompt superficiale che scoraggia l'uso dei tool.
         max_steps: Numero massimo di iterazioni.
 
     Returns:
@@ -138,7 +110,7 @@ def reflector(
     question: str,
     answer: str,
     trace: list[dict]
-) -> Critique:
+) -> model.Critique:
     """The Reflector: critiques the agent's response.
 
     Args:
@@ -167,11 +139,33 @@ def reflector(
             Provide your critique in JSON."""}
         ]
     
-    return get_llm().invoke(messages, Critique)
+    return get_llm().invoke(messages, model.Critique)
+
+def controllo_codice(answer: str, trace: list[dict]) -> model.Critique | None:
+    """None = ok, altrimenti una Critique con i problemi."""
+    problemi = []
+    if not answer.strip() or answer.startswith("⚠️ Numero massimo"):
+        problemi.append(("completeness", "Nessuna risposta finale prodotta"))
+    if trace and all(t["observation"].startswith('{"error"') for t in trace):
+        problemi.append(("accuracy", "Tutti i tool sono andati in errore"))
+    # la pagina serve solo se la risposta contiene numeri diversi dagli anni
+    ha_numeri = re.search(r"\b(?!(?:19|20)\d{2}\b)\d", answer)
+    ha_pagina = re.search(r"\bp(ag(ina|g)?)?\.?\s*\d+", answer, re.I)
+    if trace and ha_numeri and not ha_pagina:
+        problemi.append(("accuracy", "Manca la citazione della pagina"))
+    if not problemi:
+        return None
+    return model.Critique(
+        quality_score=3,
+        is_satisfactory=False,
+        problems=[model.Problem(type_=t, description=d) for t, d in problemi],
+        suggestions=["Correggi i problemi e cita file e pagina"],
+        judgment="Controllo da codice non superato",
+    )
 
 
 # Refletion Agent
-def reflexion_agent(question: str, max_iterations) -> ReflexionResult:
+def reflexion_agent(question: str, max_iterations) -> model.ReflexionResult:
     """Complete Reflexion agent: ReAct + Reflector + Critical Memory.
 
     Loop:
@@ -188,8 +182,8 @@ def reflexion_agent(question: str, max_iterations) -> ReflexionResult:
         ReflexionResult with final answer, score, complete history.
     """
 
-    history: list[ReflexionEntry] = []
-    critical_memory: list[Critique] = []  # accumulate critiques
+    history: list[model.ReflexionEntry] = []
+    critical_memory: list[model.Critique] = []  # accumulate critiques
 
     # Loop di Reflexion
     for iteration in range(1, max_iterations + 1):
@@ -235,7 +229,8 @@ def reflexion_agent(question: str, max_iterations) -> ReflexionResult:
         print("************* 2. Reflexion Agent Execution *************")
         # ------------------ Step 3: Reflexion - critica la risposta e aggiorna la memoria critica -----------------
         print(f"\n🪞 Reflexion Agent Execution")
-        critique = reflector(question, answer, trace)
+        # prima il controllo da codice; il critico LLM parte solo se il controllo passa
+        critique = controllo_codice(answer, trace) or reflector(question, answer, trace)
         # aggiungo la critica alla memoria critica (anche se non soddisfacente, per tenere traccia di tutti i feedback)
         # se non soddisfacente, questa critica guiderà l'arricchimento della domanda alla prossima iterazione
         critical_memory.append(critique)
@@ -249,7 +244,7 @@ def reflexion_agent(question: str, max_iterations) -> ReflexionResult:
 
         # Salvo tutto nella storia delle iterazioni
         history.append(
-            ReflexionEntry(
+            model.ReflexionEntry(
                 iteration=iteration,
                 answer=answer,
                 trace=trace,
@@ -269,6 +264,9 @@ def reflexion_agent(question: str, max_iterations) -> ReflexionResult:
 
     # Estrai la risposta finale e il punteggio finale dalla storia
     final_answer = history[-1].answer
+    if not history[-1].critique.is_satisfactory:
+        final_answer = "⚠️ Risposta da verificare\n\n" + final_answer
+    
     final_score = history[-1].critique.quality_score
 
     print(f"\n{'='*65}")
@@ -278,7 +276,7 @@ def reflexion_agent(question: str, max_iterations) -> ReflexionResult:
     print(f"\n✅ RISPOSTA FINALE:")
     print(final_answer)
 
-    return ReflexionResult(
+    return model.ReflexionResult(
         final_answer=final_answer,
         iterations=len(history),
         final_score=final_score,
@@ -286,7 +284,7 @@ def reflexion_agent(question: str, max_iterations) -> ReflexionResult:
     )
     
 # PIPELINE ONLINE
-def run_online(question: str, max_iterators= 3) -> str:
+def run_online(question: str, max_iterators= 2) -> model.ReflexionResult:
     result = reflexion_agent(question, max_iterations=max_iterators)
     
     return result

@@ -1,89 +1,19 @@
 #IMPORT
 import re
 import json
-import tiktoken
+
 import modules.costanti as costanti
+import modules.model as model
+import modules.utility as utility
 from modules.llm import get_llm
 from pathlib import Path
-from typing import Literal
 from itertools import groupby
-from pydantic import BaseModel
 from collections import defaultdict
 from llama_index.core.schema import TextNode
 from modules.storage import VectorStoreIndex, build_index
 from docling.document_converter import DocumentConverter
 from llama_index.core.node_parser import SentenceSplitter
 from docling_core.types.doc import DocItemLabel, TableItem, TextItem
-from langchain_text_splitters import RecursiveCharacterTextSplitter
-
-_enc = tiktoken.get_encoding(costanti.MODEL_ENCODING)
-
-#CLASSI
-
-class TableModel(BaseModel):
-    id: str
-    rows: list[dict]
-    markdown: str
-    source: str
-    page: int | None = None
-    section: str | None = None
-
-class TextModel(BaseModel):
-    text: str
-    source: str
-    label: DocItemLabel
-    page: int | None = None
-    section: str | None = None
-
-class Metadata(BaseModel):
-    source: str
-    section: str | None = None
-    type: Literal["text", "table"]
-    page_start: int | None = None
-    page_end: int | None = None
-    table_id: str | None = None
-
-class Abbinamento(BaseModel):
-    etichetta: str
-    kpi: costanti.KPI_STANDARD
-
-class Abbinamenti(BaseModel):
-    risultati: list[Abbinamento]
-
-class FattoTesto(BaseModel):
-    """Un valore numerico citato nel testo di un documento."""
-    etichetta: str
-    anno: int
-    valore: float
-    frase: str
-
-class FattiTesto(BaseModel):
-    fatti: list[FattoTesto]
-    
-class SegnalazioneLLM(BaseModel):
-    tipo: Literal["dichiarazione_non_supportata", "incoerenza_interna",
-                  "dato_mancante", "passaggio_ambiguo"]
-    frase: str
-    motivo: str
-
-class SegnalazioniLLM(BaseModel):
-    segnalazioni: list[SegnalazioneLLM]
-
-
-class Segnalazione(BaseModel):
-    """Una criticità, in formato filtrabile da agente e dashboard."""
-    tipo: Literal["quadratura", "incoerenza_documenti", "calcolo_errato", "covenant",
-                  "dichiarazione_non_supportata", "incoerenza_interna",
-                  "dato_mancante", "passaggio_ambiguo"]
-    origine: Literal["codice", "llm"]
-    documenti: list[str]
-    descrizione: str
-    anno: int | None = None
-    kpi: str | None = None
-    pagina: int | None = None
-    frase: str | None = None
-    verificata: bool = True
-    fonti: list[str] = []
 
 
 # FASE OFFLINE
@@ -92,7 +22,7 @@ def list_pdfs(folder: Path) -> list[Path]:
     """Restituisce i file PDF presenti nella cartella."""
     return sorted(f for f in folder.iterdir() if f.is_file() and f.suffix.lower() == ".pdf")
 
-def parsing_pdf(file_path: Path, converter: DocumentConverter) -> tuple[list[TableModel], list[TextModel]]:
+def parsing_pdf(file_path: Path, converter: DocumentConverter) -> tuple[list[model.TableModel], list[model.TextModel]]:
     """Estrae da un PDF le tabelle e i testi, con pagina e sezione di appartenenza."""
     document = converter.convert(file_path).document
     tables, texts = [], []
@@ -103,7 +33,7 @@ def parsing_pdf(file_path: Path, converter: DocumentConverter) -> tuple[list[Tab
 
         if isinstance(item, TableItem):
             df = item.export_to_dataframe(doc=document)
-            tables.append(TableModel(
+            tables.append(model.TableModel(
                 id=f"{file_path.stem}_page_{page}_table_{len(tables)}",
                 rows=df.to_dict(orient="records"),
                 markdown=df.to_markdown(index=False, disable_numparse=True),
@@ -115,7 +45,7 @@ def parsing_pdf(file_path: Path, converter: DocumentConverter) -> tuple[list[Tab
         elif isinstance(item, TextItem):
             if item.label == DocItemLabel.SECTION_HEADER:
                 section = item.text
-            texts.append(TextModel(
+            texts.append(model.TextModel(
                 text=item.text,
                 source=file_path.name,
                 label=item.label,
@@ -125,7 +55,7 @@ def parsing_pdf(file_path: Path, converter: DocumentConverter) -> tuple[list[Tab
 
     return tables, texts
 
-def parse_corpus(folder: Path = costanti.DOCUMENTS) -> tuple[list[TableModel], list[TextModel]]:
+def parse_corpus(folder: Path = costanti.DOCUMENTS) -> tuple[list[model.TableModel], list[model.TextModel]]:
     """Esegue il parsing di tutti i PDF della cartella."""
     converter = DocumentConverter()
     tables, texts = [], []
@@ -135,95 +65,9 @@ def parse_corpus(folder: Path = costanti.DOCUMENTS) -> tuple[list[TableModel], l
         texts.extend(pdf_texts)
     return tables, texts
 
-# Utility
-def to_number(text: str) -> float | None:
-    """
-    Normalizza un numero in formato italiano.
-    es. 36.555 -> 36555.0 ; (45.682) -> -45682.0 ; altrimenti None
-    """
-    text = str(text).replace("*", "").strip().rstrip("xX%").strip()
-    negativo = text.startswith("(")
-    text = text.strip("()").replace(".", "").replace(",", ".")
-    try:
-        numero = float(text)
-    except ValueError:
-        return None
-    return -numero if negativo else numero
-
-def _diversi(a: float, b: float, tolleranza: float) -> bool:
-    """True se a e b differiscono più della tolleranza relativa (es. 0.02 = 2%)."""
-    return abs(a - b) > tolleranza * max(abs(a), abs(b), 1e-9)
-
-
-def _fonte(fatto: dict) -> str:
-    """Da dove viene un fatto (file, pagina, tabella o frase), così l'agente può citarlo."""
-    if fatto["table_id"]:
-        return f"{fatto['source']}, pag. {fatto['page']}, tabella {fatto['table_id']}"
-    pagina = f"pag. {fatto['page']}, " if fatto["page"] else ""
-    return f"{fatto['source']}, {pagina}testo: \"{fatto['raw'][:120]}\""
-
-def _verifica_frase(frase: str, testo: str) -> bool:
-    """True se la frase citata dall'LLM è presente nel testo (spazi e maiuscole normalizzati)."""
-    norm = lambda t: re.sub(r"\s+", " ", t).strip().lower()
-    inizio = norm(frase)[:60]
-    return bool(inizio) and inizio in norm(testo)
-
-def _trova_pagina(frase: str, source: str, texts: list[TextModel],
-                  tables: list[TableModel] = ()) -> int | None:
-    """Pagina del documento in cui compare la frase, None se non si trova."""
-    elementi = [(t.page, t.text) for t in texts if t.source == source]
-    elementi += [(t.page, t.markdown) for t in tables if t.source == source]
-    return next((pagina for pagina, testo in elementi if _verifica_frase(frase, testo)), None)
-
-# Divisione dei documenti in blocchi per l'LLM
-def count_tokens(text: str) -> int:
-    """Stima dei token del testo (per eccesso)."""
-    return int(len(_enc.encode(text)) * (1 + costanti.MARGINE_TOKENIZER))
-
-def _budget(istruzioni: str) -> int:
-    """Token disponibili per il documento, tolte le istruzioni del prompt."""
-    budget = costanti.MAX_INPUT_TOKENS - count_tokens(istruzioni)
-    if budget < 500:
-        raise ValueError("Le istruzioni occupano quasi tutto il contesto: aumenta MAX_INPUT_TOKENS")
-    return budget
-
-def _split_lungo(testo: str, budget: int) -> list[str]:
-    """Spezza un singolo elemento (paragrafo o tabella) troppo lungo."""
-    splitter = RecursiveCharacterTextSplitter(
-        chunk_size=budget,
-        chunk_overlap=0,
-        length_function=count_tokens,
-        separators=["\n\n", "\n", ". ", " ", ""],
-    )
-    return splitter.split_text(testo)
-
-def blocchi_documento(source: str, texts: list[TextModel], tables: list[TableModel],
-                      budget: int) -> list[str]:
-    """
-    Divide un documento in blocchi di al massimo `budget` token.
-    Paragrafi e tabelle restano interi e in ordine di pagina;
-    un elemento viene spezzato solo se da solo supera il budget.
-    """
-    elementi = [(t.page or 0, t.text) for t in texts if t.source == source]
-    elementi += [(t.page or 0, t.markdown) for t in tables if t.source == source]
-    elementi.sort(key=lambda e: e[0])          # ordinamento stabile: i testi restano in ordine
-
-    blocchi, corrente, token_correnti = [], [], 0
-    for _, pezzo in elementi:
-        parti = _split_lungo(pezzo, budget) if count_tokens(pezzo) > budget else [pezzo]
-        for parte in parti:
-            n = count_tokens(parte) + 2        # +2 per il separatore "\n\n"
-            if corrente and token_correnti + n > budget:
-                blocchi.append("\n\n".join(corrente))
-                corrente, token_correnti = [], 0
-            corrente.append(parte)
-            token_correnti += n
-    if corrente:
-        blocchi.append("\n\n".join(corrente))
-    return blocchi
 
 # Traformazione testi e tabelle in Fatti
-def raw_facts(tables: list[TableModel]) -> list[dict]:
+def raw_facts(tables: list[model.TableModel]) -> list[dict]:
     """Ogni cella numerica sotto una colonna con un anno diventa un fatto: fonte, etichetta, anno, valore."""
     facts = []
     for table in tables:
@@ -232,7 +76,7 @@ def raw_facts(tables: list[TableModel]) -> list[dict]:
             etichetta = re.sub(r"\(.*?\)", "", str(celle[0][1])).strip()
             for colonna, valore in celle[1:]:
                 anno = re.search(r"(19|20)\d\d", str(colonna))
-                numero = to_number(valore)
+                numero = utility.to_number(valore)
                 if anno and numero is not None:
                     facts.append({
                         "source": table.source, "table_id": table.id, "page": table.page,
@@ -241,7 +85,7 @@ def raw_facts(tables: list[TableModel]) -> list[dict]:
                     })
     return facts
 
-def text_facts(texts: list[TextModel]) -> list[dict]:
+def text_facts(texts: list[model.TextModel]) -> list[dict]:
     """
     Legge il testo di ogni documento con l'LLM, a blocchi che stanno nel contesto,
     e restituisce i valori numerici citati nello stesso formato di raw_facts.
@@ -256,10 +100,10 @@ def text_facts(texts: list[TextModel]) -> list[dict]:
 
     facts, visti = [], set()
     for source in sorted({t.source for t in texts}):
-        for blocco in blocchi_documento(source, texts, [], budget):     # solo testo, niente tabelle
-            risposta = get_llm().invoke(istruzioni + blocco, FattiTesto)
+        for blocco in utility.blocchi_documento(source, texts, [], budget):     # solo testo, niente tabelle
+            risposta = get_llm().invoke(istruzioni + blocco, model.FattiTesto)
             for f in risposta.fatti:
-                if not _verifica_frase(f.frase, blocco):
+                if not utility._verifica_frase(f.frase, blocco):
                     continue
                 chiave = (source, f.etichetta, f.anno, f.valore, f.frase)
                 if chiave in visti:                                     # stesso fatto già estratto
@@ -267,7 +111,7 @@ def text_facts(texts: list[TextModel]) -> list[dict]:
                 visti.add(chiave)
                 facts.append({
                     "source": source, "table_id": None,
-                    "page": _trova_pagina(f.frase, source, texts),
+                    "page": utility._trova_pagina(f.frase, source, texts),
                     "label": f.etichetta, "year": f.anno,
                     "value": f.valore, "raw": f.frase,
                 })
@@ -286,12 +130,12 @@ def map_labels(etichette: list[str], blocco: int = 40) -> dict[str, str]:
                   "finanziari, indica il KPI standard corrispondente. Se non c'è corrispondenza, scrivi 'altro'. "
                   "Riporta ogni etichetta esattamente come è scritta.\n\n"
                   + "\n".join(f"- {etichetta}" for etichetta in parte))
-        risposta = get_llm().invoke(prompt, Abbinamenti)
+        risposta = get_llm().invoke(prompt, model.Abbinamenti)
         abbinamenti.update({a.etichetta: a.kpi for a in risposta.risultati if a.kpi != "altro"})
     return abbinamenti
 
 # Calcoli e controlli
-def check_totals(tables: list[TableModel]) -> list[Segnalazione]:
+def check_totals(tables: list[model.TableModel]) -> list[model.Segnalazione]:
     """
     Controlla le quadrature: nelle tabelle con righe "Totale" la somma delle voci
     deve coincidere con il totale. Gestisce anche subtotali seguiti da un totale generale.
@@ -301,7 +145,7 @@ def check_totals(tables: list[TableModel]) -> list[Segnalazione]:
         if not table.rows or "totale" not in table.markdown.lower():
             continue
         prima, *colonne = table.rows[0].keys()                     # la prima colonna è l'etichetta
-        righe = [(str(row[prima]).strip(), [to_number(row[c]) for c in colonne])
+        righe = [(str(row[prima]).strip(), [utility.to_number(row[c]) for c in colonne])
                  for row in table.rows]
 
         for i, colonna in enumerate(colonne):                      # una colonna (anno) alla volta
@@ -321,11 +165,11 @@ def check_totals(tables: list[TableModel]) -> list[Segnalazione]:
                     continue
 
                 parziale, voci = sum(voci), []
-                if subtotali and not _diversi(valore, sum(subtotali) + parziale, costanti.TOLLERANZA_QUADRATURA):
+                if subtotali and not utility._diversi(valore, sum(subtotali) + parziale, costanti.TOLLERANZA_QUADRATURA):
                     subtotali = []                                 # totale generale che torna
                     continue
-                if _diversi(valore, parziale, costanti.TOLLERANZA_QUADRATURA):
-                    segnalazioni.append(Segnalazione(
+                if utility._diversi(valore, parziale, costanti.TOLLERANZA_QUADRATURA):
+                    segnalazioni.append(model.Segnalazione(
                         tipo="quadratura", origine="codice", documenti=[table.source],
                         anno=anno, pagina=table.page,
                         descrizione=f"'{etichetta}' (colonna {colonna}) indica {round(valore, 2)}, "
@@ -337,7 +181,7 @@ def check_totals(tables: list[TableModel]) -> list[Segnalazione]:
     return segnalazioni
 
 def compute_and_check(facts: list[dict], abbinamenti: dict[str, str],
-                      tables: list[TableModel]) -> dict:
+                      tables: list[model.TableModel]) -> dict:
     """
     1. raccoglie i KPI letti nei documenti, con la fonte;
     2. calcola i KPI derivati (FORMULE), documento per documento;
@@ -356,7 +200,7 @@ def compute_and_check(facts: list[dict], abbinamenti: dict[str, str],
             continue
         occorrenze[(f["source"], f["year"], kpi)].append(f)
         # setdefault tiene la prima occorrenza: gli schemi principali vengono prima delle note
-        letti.setdefault((f["source"], f["year"], kpi), {"valore": f["value"], "fonti": [_fonte(f)]})
+        letti.setdefault((f["source"], f["year"], kpi), {"valore": f["value"], "fonti": [utility._fonte(f)]})
 
     # 2. KPI CALCOLATI, per ogni documento e anno
     calcolati = {}
@@ -398,9 +242,9 @@ def compute_and_check(facts: list[dict], abbinamenti: dict[str, str],
         per_kpi[(anno, nome)].append((doc, v["valore"]))
     for (anno, nome), valori in per_kpi.items():
         primo = valori[0][1]
-        if any(_diversi(primo, v, costanti.TOLLERANZA_DOCUMENTI) for _, v in valori[1:]):
+        if any(utility._diversi(primo, v, costanti.TOLLERANZA_DOCUMENTI) for _, v in valori[1:]):
             elenco = "; ".join(f"{doc}: {round(v, 2)}" for doc, v in valori)
-            segnalazioni.append(Segnalazione(
+            segnalazioni.append(model.Segnalazione(
                 tipo="incoerenza_documenti", origine="codice", documenti=[doc for doc, _ in valori],
                 anno=anno, kpi=nome, descrizione=f"{nome} ha valori diversi -> {elenco}",
                 fonti=[fonte for doc, _ in valori for fonte in letti[(doc, anno, nome)]["fonti"]],
@@ -410,24 +254,24 @@ def compute_and_check(facts: list[dict], abbinamenti: dict[str, str],
     for (doc, anno, nome), fatti in occorrenze.items():
         distinti = []
         for f in fatti:
-            if all(_diversi(f["value"], d["value"], costanti.TOLLERANZA_INTERNA) for d in distinti):
+            if all(utility._diversi(f["value"], d["value"], costanti.TOLLERANZA_INTERNA) for d in distinti):
                 distinti.append(f)
         if len(distinti) > 1:
             elenco = "; ".join(f"{round(d['value'], 2)} ('{d['label']}')" for d in distinti)
-            segnalazioni.append(Segnalazione(
+            segnalazioni.append(model.Segnalazione(
                 tipo="incoerenza_interna", origine="codice", documenti=[doc], anno=anno, kpi=nome,
                 pagina=distinti[1]["page"],
                 descrizione=f"{nome} ha valori diversi nello stesso documento -> {elenco}",
-                fonti=[_fonte(d) for d in distinti],
+                fonti=[utility._fonte(d) for d in distinti],
             ))
 
     # 3b. valore dichiarato diverso da quello ricalcolato
     for (doc_c, anno, nome), c in calcolati.items():
         for doc, v in per_kpi.get((anno, nome), []):
-            if not _diversi(v, c["valore"], costanti.TOLLERANZA_CALCOLO):
+            if not utility._diversi(v, c["valore"], costanti.TOLLERANZA_CALCOLO):
                 continue
             tipo = "calcolo_errato" if doc_c == doc else "incoerenza_documenti"
-            segnalazioni.append(Segnalazione(
+            segnalazioni.append(model.Segnalazione(
                 tipo=tipo, origine="codice", documenti=list(dict.fromkeys([doc, doc_c])),
                 anno=anno, kpi=nome,
                 descrizione=f"{nome} dichiarato {round(v, 2)} in {doc}, "
@@ -439,7 +283,7 @@ def compute_and_check(facts: list[dict], abbinamenti: dict[str, str],
     for doc, anno in coppie:
         c = valore(doc, anno, "pfn_ebitda")
         if c and c["valore"] > costanti.SOGLIA_COVENANT:
-            segnalazioni.append(Segnalazione(
+            segnalazioni.append(model.Segnalazione(
                 tipo="covenant", origine="codice", documenti=[doc], anno=anno, kpi="pfn_ebitda",
                 descrizione=f"PFN/EBITDA = {round(c['valore'], 2)}x supera la soglia "
                             f"di {costanti.SOGLIA_COVENANT}x" + (f" ({c['calcolo']})" if "calcolo" in c else ""),
@@ -449,7 +293,7 @@ def compute_and_check(facts: list[dict], abbinamenti: dict[str, str],
     return {"kpi": kpi, "segnalazioni": segnalazioni}
 
 # Revisione documenti
-def review_documents(texts: list[TextModel], tables: list[TableModel], risultati: dict) -> list[Segnalazione]:
+def review_documents(texts: list[model.TextModel], tables: list[model.TableModel], risultati: dict) -> list[model.Segnalazione]:
     """
     L'LLM legge ogni documento a blocchi (testo + tabelle) insieme ai KPI calcolati
     per quel documento e restituisce le criticità qualitative.
@@ -471,21 +315,21 @@ def review_documents(texts: list[TextModel], tables: list[TableModel], risultati
             f"KPI calcolati dal sistema per questo documento:\n{riepilogo_kpi}\n\n"
             f"DOCUMENTO {source} (parte 99 di 99):\n" 
         )
-        blocchi = blocchi_documento(source, texts, tables, _budget(istruzioni))
+        blocchi = utility.blocchi_documento(source, texts, tables, utility._budget(istruzioni))
 
         for i, blocco in enumerate(blocchi, 1):
             prompt = istruzioni.replace("(parte 99 di 99)", f"(parte {i} di {len(blocchi)})") + blocco
-            risposta = get_llm().invoke(prompt, SegnalazioniLLM)
+            risposta = get_llm().invoke(prompt, model.SegnalazioniLLM)
             for s in risposta.segnalazioni:
-                segnalazioni.append(Segnalazione(
+                segnalazioni.append(model.Segnalazione(
                     tipo=s.tipo, origine="llm", documenti=[source], descrizione=s.motivo,
-                    frase=s.frase, pagina=_trova_pagina(s.frase, source, texts, tables),
-                    verificata=_verifica_frase(s.frase, blocco),
+                    frase=s.frase, pagina=utility._trova_pagina(s.frase, source, texts, tables),
+                    verificata=utility._verifica_frase(s.frase, blocco),
                 ))
     return segnalazioni
 
 # Gestione risultato e salvataggio su archivio
-def extract_kpis(tables: list[TableModel], texts: list[TextModel]) -> dict:
+def extract_kpis(tables: list[model.TableModel], texts: list[model.TextModel]) -> dict:
     """
     raw_facts + text_facts -> map_labels -> compute_and_check -> review_documents.
     Restituisce {"kpi", "segnalazioni", "abbinamenti"}.
@@ -508,7 +352,7 @@ def save_archive(risultato: dict, path: Path = costanti.ARCHIVE) -> None:
         json.dump(risultato, f, ensure_ascii=False, indent=2)
 
 # 3. INDICIZZAZIONE
-def text_to_nodes(texts: list[TextModel], chunk_size: int = 256, chunk_overlap: int = 30) -> list[TextNode]:
+def text_to_nodes(texts: list[model.TextModel], chunk_size: int = 256, chunk_overlap: int = 30) -> list[TextNode]:
     """Raggruppa i testi per (sezione, documento) e li divide in chunk con il SentenceSplitter."""
     nodes = []
     for (section, source), group in groupby(texts, key=lambda x: (x.section, x.source)):
@@ -517,7 +361,7 @@ def text_to_nodes(texts: list[TextModel], chunk_size: int = 256, chunk_overlap: 
             continue
         pages = [item.page for item in items if item.page is not None]
 
-        metadata = Metadata(
+        metadata = model.Metadata(
             source=source,
             section=section,
             type="text",
@@ -533,11 +377,11 @@ def text_to_nodes(texts: list[TextModel], chunk_size: int = 256, chunk_overlap: 
     splitter = SentenceSplitter(chunk_size=chunk_size, chunk_overlap=chunk_overlap)
     return splitter.get_nodes_from_documents(nodes)
 
-def table_to_nodes(tables: list[TableModel]) -> list[TextNode]:
+def table_to_nodes(tables: list[model.TableModel]) -> list[TextNode]:
     """Un TextNode per tabella (markdown + metadata): le tabelle non vengono divise in chunk."""
     nodes = []
     for table in tables:
-        metadata = Metadata(
+        metadata = model.Metadata(
             source=table.source,
             section=table.section,
             type="table",
@@ -551,8 +395,6 @@ def table_to_nodes(tables: list[TableModel]) -> list[TextNode]:
             excluded_embed_metadata_keys=["type", "page_start", "page_end"],
         ))
     return nodes
-
-
 
 # PIPELINE OFFLINE
 def run_offline() -> VectorStoreIndex:
