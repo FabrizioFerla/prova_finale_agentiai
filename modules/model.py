@@ -1,5 +1,5 @@
 #IMPORT
-from typing import Literal
+from typing import Literal, Optional
 import modules.costanti as costanti
 from pydantic import BaseModel, ConfigDict, Field
 from docling_core.types.doc import DocItemLabel
@@ -134,3 +134,13 @@ class SimulaScenarioInput(BaseModel):
     delta_tassi: float = Field(
         default=0, description="Variazione dei tassi in punti percentuali, es. 1.5 per passare dal 3% al 4,5%"
     )
+    
+class ChatRequest(BaseModel):
+    user_id: str
+    session_id: Optional[str] = None
+    message: str
+
+
+class ChatResponse(BaseModel):
+    reply: str
+    session_id: str
