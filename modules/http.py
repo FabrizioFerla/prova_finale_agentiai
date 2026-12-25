@@ -1,12 +1,24 @@
 import uuid
 import modules.model as model
 from fastapi import FastAPI, HTTPException
+from fastapi.middleware.cors import CORSMiddleware
 from modules.online import run_online
 
 sessioni: dict[str, list[dict]] = {}
 risk_reader = FastAPI(title="RiskReader")
 store: dict[str, list[dict]] = {}
 MAX_MESSAGGI = 20
+
+risk_reader.add_middleware(
+    CORSMiddleware,
+    # allow_origins=[
+    #     "http://localhost:5500",
+    #     "http://127.0.0.1:5500",
+    # ],
+    allow_origins=["*"],
+    allow_methods=["GET", "POST"],
+    allow_headers=["Content-Type"],
+)
 
 def crea_sessione() -> str:
     sid = str(uuid.uuid4())[:8]

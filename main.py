@@ -10,4 +10,3 @@ if __name__ == "__main__":
         run_offline()
 
     uvicorn.run(http.risk_reader, host="127.0.0.1", port=8001, log_level="info")
-    print("RiskReader avviato su http://127.0.0.1:8001")
