@@ -96,7 +96,7 @@ def text_facts(texts: list[model.TextModel]) -> list[dict]:
         "Gli importi vanno in migliaia di euro. Per ogni valore copia parola per parola la frase da cui lo prendi. "
         "Non calcolare nulla e non inventare valori.\n\n"
     )
-    budget = _budget(istruzioni)
+    budget = utility._budget(istruzioni)
 
     facts, visti = [], set()
     for source in sorted({t.source for t in texts}):

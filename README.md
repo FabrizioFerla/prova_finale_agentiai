@@ -27,11 +27,11 @@ L'intero progetto è diviso in due fasi:
 
 Ogni esecuzione della fase offline ricostruisce da zero la collezione di Chroma e l'archivio JSON
 
-![intero_flusso](./graphs/intero_flusso.png)
+![intero_flusso](./server/graphs/intero_flusso.png)
 
 ## Fase Offline
 
-![offline](./graphs/offline.png)
+![offline](./server/graphs/offline.png)
 
 Il flusso offline è pensato per essere effettuato una volta sola su tutti i documenti PDF presenti nella cartella Documents.
 Il flusso inizia dal caricamanento di tutti i PDF (__list_pdfs__) in una lista di __Path__presenti nella cartella __documents/__. 
@@ -113,7 +113,7 @@ Per calcolare i KPI e le segnalazioni abbiamo bisogno dei dati presenti sia nell
 
 ## Fase Online
 
-![online](./graphs/online.png)
+![online](./server/graphs/online.png)
 
 La fase online è la parte più importante in cui l'analista finaziario pone le domande in linguaggio naturare a un agente ReAct. L'agente ha a disposizione dei tool che in base alla domanda che gli viene posta dall'analista decide quale tool chiamare, ragiona e ne osserva il risutlato fino a creare una risposta.
 
@@ -133,3 +133,127 @@ Il flusso termina in uno di questi modi:
 
 - **Risposta con citazioni**: se entrambi i controlli sono stati soddisfatti
 - **Risposta con avviso (da verificare)**: se dopo il secondo tentativo restano problemi. In questo modo l'analista sa dove verificare
+
+
+# Avvio dell'applicativo
+
+## Prerequisiti
+
+- Python **3.12.10**
+- pip **26.3.1**
+
+## Installazione
+
+Dalla root del progetto:
+
+1. Creare l'ambiente virtuale:
+
+   ```bash
+   python -m venv venv
+   ```
+
+   Su macOS / Linux potrebbe essere necessario usare `python3`.
+
+2. Attivare l'ambiente virtuale:
+
+   **macOS / Linux**
+   ```bash
+   source venv/bin/activate
+   ```
+
+   **Windows (Prompt dei comandi)**
+   ```bat
+   venv\Scripts\activate.bat
+   ```
+
+   **Windows (PowerShell)**
+   ```powershell
+   venv\Scripts\Activate.ps1
+   ```
+
+3. Aggiornare pip, se necessario:
+
+   ```bash
+   python -m pip install --upgrade pip
+   ```
+
+4. Installare le librerie:
+
+   ```bash
+   cd server
+   pip install -r requirements.txt
+   ```
+
+## Configurazione
+
+Creare un file `.env` nella root del progetto con le seguenti variabili:
+
+```env
+API_KEY="<valore>"
+```
+
+## Avvio del server
+
+Dalla directory `server`, con l'ambiente virtuale attivo:
+
+```bash
+python main.py
+```
+
+Adesso il server è avviato all'indirizzo <http://127.0.0.1:8001>
+
+# Avvio Client
+
+Dalla directory `client` doppio click su file __index.html__.
+
+
+# Dashboard
+
+TODO
+
+# API in ascolto
+
+Una volta avviato, il server sarà in ascolto all'indirizzo <http://127.0.0.1:8001>
+
+## Endpoint disponibili
+
+| Metodo | Endpoint | Descrizione |
+|--------|----------|-------------|
+| `POST` | `/chat` | Invia un messaggio all'agente |
+| `GET` | `/session/{session_id}` | Restituisce una sessione |
+| `GET` | `/sessions` | Restituisce la lista delle sessioni |
+
+### `POST /chat`
+
+Invia una domanda all'agente e ne restituisce la risposta.
+
+**Body**
+
+| Campo | Tipo | Obbligatorio | Descrizione |
+|-------|------|--------------|-------------|
+| `user_id` | `str` | Sì | Identificativo dell'utente |
+| `session_id` | `UUID` | No | Identificativo della sessione |
+| `message` | `str` | Sì | Messaggio da inviare all'agente |
+
+**Esempio**
+
+```json
+{
+  "user_id": "utente-1",
+  "message": "Ciao, come puoi aiutarmi?"
+}
+```
+
+### `GET /session/{session_id}`
+
+Restituisce la sessione con il `session_id` indicato e il numero dei suoi messaggi.
+
+**Parametri di path**
+
+| Parametro | Tipo | Obbligatorio | Descrizione |
+|-----------|------|--------------|-------------|
+| `session_id` | `UUID` | Sì | Identificativo della sessione |
+
+### `GET /sessions`
+
+Restituisce la lista delle sessioni.

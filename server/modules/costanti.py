@@ -6,7 +6,7 @@ from dotenv import load_dotenv
 load_dotenv()
 
 # Percorsi
-BASE_FOLDER = Path(__file__).resolve().parent.parent
+BASE_FOLDER = Path(__file__).resolve().parents[2]
 DOCUMENTS = BASE_FOLDER / "documents"
 STORAGE = BASE_FOLDER / "storage"
 CHROMA_DIR = str(STORAGE / "chroma")

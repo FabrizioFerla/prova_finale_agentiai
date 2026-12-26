@@ -1,4 +1,5 @@
 #IMPORT
+import re
 import tiktoken
 import modules.model as model
 import modules.costanti as costanti
