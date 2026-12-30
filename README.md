@@ -209,7 +209,7 @@ Dalla directory `client` doppio click su file __index.html__.
 
 # Dashboard
 
-TODO
+![dashboard](./server/graphs/dashboard.png)
 
 # API in ascolto
 
