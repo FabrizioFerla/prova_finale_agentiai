@@ -140,7 +140,10 @@ class ChatRequest(BaseModel):
     session_id: Optional[str] = None
     message: str
 
-
 class ChatResponse(BaseModel):
     reply: str
     session_id: str
+
+class SegnaletaionResult(BaseModel):
+    totale: int
+    segnalazioni: list

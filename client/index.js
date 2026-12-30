@@ -1,5 +1,10 @@
 // ===== Configurazione server =====
-const API_URL = "http://127.0.0.1:8001/chat";
+const PROTOCOL = "http://"
+const ROOT= "127.0.0.1"
+const PORT = "8001"
+const CHAT_URL = PROTOCOL + ROOT +":" + PORT + "/chat";
+const SEGNALAZIONI_URL = PROTOCOL + ROOT +":" + PORT + "/segnalazioni";
+const RISULTATI_URL = PROTOCOL + ROOT +":" + PORT + "/kpi";
 const TIMEOUT_MS = 30000;
 
 // Id utente persistente nel browser (da sostituire se hai un login)
@@ -13,7 +18,7 @@ function ottieniUserId() {
 }
 
 const userId = ottieniUserId();
-let sessionId = null; // assegnato dal server alla prima risposta
+let sessionId = null;
 
 // Corrisponde a ChatRequest
 function creaRichiesta(testo) {
@@ -34,6 +39,12 @@ function leggiRisposta(dati) {
   return dati.reply;
 }
 
+function messaggioErrore(err) {
+  return err.name === "TimeoutError"
+    ? "Il server non ha risposto in tempo."
+    : `Errore: ${err.message}`;
+}
+
 // ===== Elementi della pagina =====
 const finestra = document.querySelector(".chat-window");
 const lista = document.querySelector(".message-list");
@@ -42,7 +53,7 @@ const bottone = document.querySelector(".send-button");
 
 // ===== Chiamata al server =====
 async function chiamaServer(testo) {
-  const res = await fetch(API_URL, {
+  const res = await fetch(CHAT_URL, {
     ...creaRichiesta(testo),
     signal: AbortSignal.timeout(TIMEOUT_MS),
   });
@@ -83,10 +94,7 @@ async function invia() {
   } catch (err) {
     console.error(err);
     attesa.className = "message error";
-    attesa.textContent =
-      err.name === "TimeoutError"
-        ? "Il server non ha risposto in tempo."
-        : `Errore: ${err.message}`;
+    attesa.textContent = messaggioErrore(err);
   } finally {
     inAttesa = false;
     bottone.disabled = false;
@@ -100,3 +108,130 @@ input.addEventListener("keydown", (e) => {
   // isComposing: non inviare mentre si compone un carattere (IME)
   if (e.key === "Enter" && !e.isComposing) invia();
 });
+
+// ===== Form con due input: la risposta è una lista =====
+const ricercaForm = document.querySelector(".ricerca-form");
+const ricercaBottone = ricercaForm.querySelector("button");
+const ricercaStato = document.querySelector(".ricerca-stato");
+const ricercaLista = document.querySelector(".ricerca-lista");
+
+async function chiediLista(dati) {
+  const res = await fetch(SEGNALAZIONI_URL, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(dati),
+    signal: AbortSignal.timeout(TIMEOUT_MS),
+  });
+
+  if (!res.ok) throw new Error(`Il server ha risposto ${res.status}`);
+
+  // La lista è dentro l'oggetto, nella chiave "segnalazioni"
+  const { segnalazioni } = await res.json();
+  if (!Array.isArray(segnalazioni)) {
+    throw new Error("Il server non ha restituito una lista");
+  }
+  return segnalazioni;
+}
+
+function formattaValore(valore) {
+  if (Array.isArray(valore)) return valore.map(formattaValore).join(", ");
+  if (typeof valore === "boolean") return valore ? "sì" : "no";
+  if (valore !== null && typeof valore === "object") return JSON.stringify(valore);
+  return String(valore ?? "-");
+}
+
+// Testo o numero: una riga. Oggetto: una riga "campo: valore" per ogni campo
+function creaElemento(elemento) {
+  const li = document.createElement("li");
+
+  if (elemento === null || typeof elemento !== "object") {
+    li.textContent = String(elemento);
+    return li;
+  }
+
+  for (const [campo, valore] of Object.entries(elemento)) {
+    // Salta i campi vuoti (null o liste vuote)
+    if (valore === null || (Array.isArray(valore) && !valore.length)) continue;
+
+    const riga = document.createElement("div");
+    const nome = document.createElement("strong");
+    nome.textContent = `${campo}: `;
+    riga.append(nome, formattaValore(valore));
+    li.appendChild(riga);
+  }
+  return li;
+}
+
+ricercaForm.addEventListener("submit", async (e) => {
+  e.preventDefault(); // evita il ricaricamento della pagina
+
+  const campi = new FormData(ricercaForm);
+  const dati = {
+    anno: campi.get("anno").trim(),
+    kpi: campi.get("kpi").trim(),
+  };
+
+  ricercaBottone.disabled = true;
+  ricercaStato.classList.remove("errore");
+  ricercaStato.textContent = "Caricamento...";
+  ricercaLista.replaceChildren(); // svuota i risultati precedenti
+
+  try {
+    const elementi = await chiediLista(dati);
+    ricercaLista.replaceChildren(...elementi.map(creaElemento));
+    ricercaStato.textContent = elementi.length
+      ? `Risultati: ${elementi.length}`
+      : "Nessun risultato.";
+  } catch (err) {
+    console.error(err);
+    ricercaStato.classList.add("errore");
+    ricercaStato.textContent = messaggioErrore(err);
+  } finally {
+    ricercaBottone.disabled = false;
+  }
+});
+
+// ===== Colonna destra: GET che restituisce una lista =====
+const risultatiBottone = document.querySelector(".risultati-aggiorna");
+const risultatiStato = document.querySelector(".risultati-stato");
+const risultatiLista = document.querySelector(".risultati-lista");
+
+async function chiediRisultati() {
+  const res = await fetch(RISULTATI_URL, {
+    signal: AbortSignal.timeout(TIMEOUT_MS),
+  });
+
+  if (!res.ok) throw new Error(`Il server ha risposto ${res.status}`);
+
+  // Accetta sia una lista diretta sia un oggetto che la contiene
+  const dati = await res.json();
+  const elementi = Array.isArray(dati)
+    ? dati
+    : Object.values(dati ?? {}).find(Array.isArray);
+  if (!elementi) throw new Error("Il server non ha restituito una lista");
+  return elementi;
+}
+
+async function caricaRisultati() {
+  risultatiBottone.disabled = true;
+  risultatiStato.classList.remove("errore");
+  risultatiStato.textContent = "Caricamento...";
+  risultatiLista.replaceChildren();
+
+  try {
+    const elementi = await chiediRisultati();
+    risultatiLista.replaceChildren(...elementi.map(creaElemento));
+    risultatiStato.textContent = elementi.length
+      ? `Risultati: ${elementi.length}`
+      : "Nessun risultato.";
+  } catch (err) {
+    console.error(err);
+    risultatiStato.classList.add("errore");
+    risultatiStato.textContent = messaggioErrore(err);
+  } finally {
+    risultatiBottone.disabled = false;
+  }
+}
+
+risultatiBottone.addEventListener("click", caricaRisultati);
+caricaRisultati(); // primo caricamento all'apertura della pagina

@@ -98,7 +98,7 @@ def leggi_segnalazioni(anno: int | None = None, kpi: str | None = None) -> dict:
         if (anno is None or str(anno) in str(s["anno"]))
         and (kpi is None or kpi.lower() in str(s["kpi"] or "").lower())
     ]
-    return {"totale": len(risultati), "risultati": risultati}
+    return model.SegnaletaionResult(totale=len(risultati), segnalazioni=risultati)
 
 def calcola_kpi(corrente: dict, precedente: dict) -> dict:
     """Calcola tutti i KPI di FORMULE.

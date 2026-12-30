@@ -3,6 +3,7 @@ import modules.model as model
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from modules.online import run_online
+from modules.tools import leggi_segnalazioni, leggi_kpi
 
 sessioni: dict[str, list[dict]] = {}
 risk_reader = FastAPI(title="RiskReader")
@@ -52,6 +53,13 @@ def chat(req: model.ChatRequest):
     sessione["messaggi"].append({"role": "assistant", "content": risposta})
     return model.ChatResponse(reply=risposta, session_id=sid)
 
+@risk_reader.post("/segnalazioni", response_model=model.SegnaletaionResult)
+def segnalazioni(req: model.LeggiSegnalazioniInput):
+    return leggi_segnalazioni(req.anno, req.kpi)
+
+@risk_reader.get("/kpi")
+def segnalazioni():
+    return leggi_kpi()
 
 @risk_reader.get("/session/{session_id}")
 async def get_session(session_id: str):

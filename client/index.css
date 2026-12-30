@@ -1,24 +1,112 @@
-/* From Uiverse.io by ahmed150up */ 
+* {
+  box-sizing: border-box;
+}
+
+/* La pagina occupa tutta la finestra: scorrono le singole colonne */
+body {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  height: 100dvh;
+  margin: 0;
+  padding: 1.5rem;
+  font-family: system-ui, sans-serif;
+  color: #1f2933;
+  background: #f4f5f7;
+}
+
+/* Sinistra: form e lista. Centro: chat (più larga). Destra: nuova colonna */
+main {
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr) minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  gap: 1.5rem;
+}
+
+/* ===== Riquadro comune alle tre colonne ===== */
 .card {
-  width: 260px;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
   background-color: #fff;
   border: 1px solid #ccc;
   border-radius: 5px;
   box-shadow: 2px 2px 5px rgba(0, 0, 0, 0.1);
 }
 
+/* ===== Form e lista dei risultati (stesso stile della chat) ===== */
+.ricerca-form {
+  display: flex;
+  flex-direction: column;
+  padding: 10px;
+  font-size: 14px;
+}
+
+.ricerca-form label {
+  margin-bottom: 4px;
+}
+
+.ricerca-form input {
+  margin-bottom: 10px;
+  padding: 5px;
+  font-size: 14px;
+  border: 1px solid #ccc;
+}
+
+.ricerca-stato,
+.risultati-stato {
+  margin: 0;
+  padding: 10px;
+  font-size: 14px;
+  border-top: 1px solid #ccc;
+}
+
+.ricerca-stato:empty,
+.risultati-stato:empty {
+  display: none;
+}
+
+.ricerca-stato.errore,
+.risultati-stato.errore {
+  color: #b42318;
+}
+
+.ricerca-lista,
+.risultati-lista {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  font-size: 14px;
+}
+
+.ricerca-lista li,
+.risultati-lista li {
+  padding: 10px;
+  overflow-wrap: anywhere;
+  border-top: 1px solid #ccc;
+}
+
+/* ===== Chat (From Uiverse.io by ahmed150up) ===== */
 .chat-header {
   background-color: #333;
   color: #fff;
   padding: 10px;
   font-size: 18px;
-  border-top-left-radius: 5px;
-  border-top-right-radius: 5px;
 }
 
 .chat-window {
-  height: 220px;
-  overflow-y: scroll;
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
 }
 
 .message-list {
@@ -36,15 +124,14 @@
 
 .message-input {
   flex: 1;
+  min-width: 0;
   border: none;
-  outline: none;
   padding: 5px;
   font-size: 14px;
 }
 
 .send-button {
   border: none;
-  outline: none;
   background-color: #333;
   color: #fff;
   font-size: 14px;
@@ -56,4 +143,76 @@
   background-color: rgb(255, 255, 255);
   color: rgb(0, 0, 0);
   box-shadow: 0 4px 18px 0 rgba(0, 0, 0, 0.25);
+}
+
+/* ===== Terza colonna: risultati della GET ===== */
+.risultati-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.risultati-aggiorna {
+  border: 1px solid #fff;
+  border-radius: 3px;
+  background: transparent;
+  color: #fff;
+  font-size: 14px;
+  padding: 3px 10px;
+  cursor: pointer;
+}
+
+.risultati-aggiorna:hover:not(:disabled) {
+  background: #fff;
+  color: #333;
+}
+
+/* ===== Stati comuni ===== */
+button:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+input:focus-visible,
+button:focus-visible {
+  outline: 3px solid #8db8f5;
+  outline-offset: -1px;
+}
+
+/* ===== Schermi medi: due colonne, la terza va sotto a tutta larghezza ===== */
+@media (max-width: 1000px) {
+  body {
+    height: auto;
+    padding: 1rem;
+  }
+
+  main {
+    flex: none;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr);
+    grid-template-rows: none;
+    gap: 1rem;
+  }
+
+  main > :nth-child(3) {
+    grid-column: 1 / -1;
+  }
+
+  .chat-window {
+    flex: 1 0 50vh;
+    height: 50vh;
+  }
+
+  .ricerca-lista,
+  .risultati-lista {
+    flex: none;
+    max-height: 50vh;
+  }
+}
+
+/* ===== Schermi stretti: le colonne si impilano ===== */
+@media (max-width: 700px) {
+  main {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }

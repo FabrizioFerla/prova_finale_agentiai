@@ -222,6 +222,8 @@ Una volta avviato, il server sarà in ascolto all'indirizzo <http://127.0.0.1:80
 | `POST` | `/chat` | Invia un messaggio all'agente |
 | `GET` | `/session/{session_id}` | Restituisce una sessione |
 | `GET` | `/sessions` | Restituisce la lista delle sessioni |
+| `POST` | `/segnalazioni` | Restituisce la lista delle segnalazioni |
+| `GET` | `/kpi` | Restituisce la lista dei kpi calcolati |
 
 ### `POST /chat`
 
@@ -257,3 +259,27 @@ Restituisce la sessione con il `session_id` indicato e il numero dei suoi messag
 ### `GET /sessions`
 
 Restituisce la lista delle sessioni.
+
+### `POST /segnalazioni`
+
+Restituisce le segnalazioni filtrate per anno e, facoltativamente, per KPI.
+
+**Body**
+
+| Campo | Tipo | Obbligatorio | Descrizione |
+|-------|------|--------------|-------------|
+| `anno` | `int` | Sì | Anno di riferimento delle segnalazioni (es. `2025`) |
+| `kpi` | `str` | No | Nome del KPI per cui filtrare; se omesso, restituisce le segnalazioni di tutti i KPI |
+
+**Esempio**
+
+```json
+{
+  "anno": "2025",
+  "message": "ebitda"
+}
+```
+
+### `POST /kpi`
+
+Restituisce la lista dei kpi calcolati dai documenti
