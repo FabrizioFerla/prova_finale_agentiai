@@ -82,7 +82,6 @@ $$
 
 Valori superiori a 3 indicano una buona sostenibilità del debito; valori prossimi o inferiori a 1 segnalano tensione finanziaria."
 
-
 #### Ramo di KPI
 Per calcolare i KPI e le segnalazioni abbiamo bisogno dei dati presenti sia nelle tabelle che nei testi, utili per effetuare i calcoli.
 
@@ -104,12 +103,10 @@ Per calcolare i KPI e le segnalazioni abbiamo bisogno dei dati presenti sia nell
 5. __review_documents__: l'LLM legge ogni documento per intero(testo e tabelle) insieme ai KPI calcolati e restituisce critiche qualitative: incorenze interne, dichierazioni non supportate, dati o allegati citati ma mancanti. Per ogniuno riporta la frase del documento; se la frase non vien ritrovata nel testo, la segnalazione viene marcata come "citazione non verificata".
 6. __save_archive__: KPI, segnalazioni dei controlli, segnalazioni dell'LLM e abbinamento etichetta vengono salvati in uno file JSON, all'interno della cartella __storage/__
 
-
 ### Limiti
 
 - Affidabilità delle segnalazioni: i controlli deterministici sono riproducibili e verificabili. La revisione dei documenti e i valori estratti dall'LLM, devono essere controllati da un esperto.
 - Embedding: il modello legge al massimo 512 token, quindi le tabelle molto grandi vengono troncate dall'emebedding
-
 
 ## Fase Online
 
@@ -133,7 +130,6 @@ Il flusso termina in uno di questi modi:
 
 - **Risposta con citazioni**: se entrambi i controlli sono stati soddisfatti
 - **Risposta con avviso (da verificare)**: se dopo il secondo tentativo restano problemi. In questo modo l'analista sa dove verificare
-
 
 # Avvio dell'applicativo
 
@@ -206,10 +202,17 @@ Adesso il server è avviato all'indirizzo <http://127.0.0.1:8001>
 
 Dalla directory `client` doppio click su file __index.html__.
 
-
 # Dashboard
 
 ![dashboard](./server/graphs/dashboard.png)
+
+La dashboard è una pagina HTML che mostra tre colonne divise come segue:
+
+-  Nella prima colonna vengono rappresentate le segnalazioni a cui si può applicare un filtro per anno e kpi. Se si vuole filtrare solo per kpi è necessario inserire l'anno di pertinenza.
+- Nella seconda tabella è possibile interfarciarsi con l'agente a cui è possibile porre domande sui documenti segnalazioni.
+- Infinem nella terza e ultima colonna, viene mostrata la colonna dei kpi calcolati dai documenti
+
+Il codice JavaScript non fa altro che richiamare le API esposte dal server.
 
 # API in ascolto
 
@@ -283,3 +286,17 @@ Restituisce le segnalazioni filtrate per anno e, facoltativamente, per KPI.
 ### `POST /kpi`
 
 Restituisce la lista dei kpi calcolati dai documenti
+
+## Implementazioni future
+
+- Aggiungere valutazione del sistema RAG con RAGAS
+- Aggiungere monitoraggio con LangSmith
+- Pacchettizzare la parte online e offline e la parte frontEnd in container Docker per separare le responsabilità
+- Sviluppare la parte FrontEnd con un framework tipo Angular o React
+- Dare uno stile più appriato alla chat per distinguere i messaggi inviati all'agente dalle sue risposte
+- Nella pagina Aggiungere una sezione in cui è possibile aggiungere documenti
+
+## NOTE!
+
+Parti di template di HTML, CSS e JavaScript sono stati copiati da Internet per gli scopi progettuali e dare un minimo di stile e forma
+

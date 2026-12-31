@@ -1,5 +1,7 @@
+#IMPORT
 import uuid
 import modules.model as model
+import modules.costanti as costanti
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from modules.online import run_online
@@ -8,14 +10,9 @@ from modules.tools import leggi_segnalazioni, leggi_kpi
 sessioni: dict[str, list[dict]] = {}
 risk_reader = FastAPI(title="RiskReader")
 store: dict[str, list[dict]] = {}
-MAX_MESSAGGI = 20
 
 risk_reader.add_middleware(
     CORSMiddleware,
-    # allow_origins=[
-    #     "http://localhost:5500",
-    #     "http://127.0.0.1:5500",
-    # ],
     allow_origins=["*"],
     allow_methods=["GET", "POST"],
     allow_headers=["Content-Type"],
@@ -31,7 +28,7 @@ def costruisci_prompt(messaggi: list[dict], nuovo: str) -> str:
         return nuovo
     ruoli = {"user": "Utente", "assistant": "Assistente"}
     storia = "\n".join(
-        f"{ruoli[m['role']]}: {m['content']}" for m in messaggi[-MAX_MESSAGGI:]
+        f"{ruoli[m['role']]}: {m['content']}" for m in messaggi[-costanti.MAX_MESSAGGI:]
     )
     return (
         f"Conversazione precedente:\n{storia}\n\n"
@@ -73,4 +70,3 @@ async def get_sessions():
         {"session_id": session_id, "num_messaggi": len(messaggi)}
         for session_id, messaggi in sessioni.items()
     ]
-

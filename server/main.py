@@ -9,4 +9,4 @@ if __name__ == "__main__":
     if not (costanti.ARCHIVE.exists() and Path(costanti.DOCSTORE_DIR).exists()):
         run_offline()
 
-    uvicorn.run(http.risk_reader, host="127.0.0.1", port=8001, log_level="info")
+    uvicorn.run(http.risk_reader, host="127.0.0.1", port=8001)

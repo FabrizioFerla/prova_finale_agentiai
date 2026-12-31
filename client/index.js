@@ -1,4 +1,4 @@
-// ===== Configurazione server =====
+// COSTANTI
 const PROTOCOL = "http://"
 const ROOT= "127.0.0.1"
 const PORT = "8001"
@@ -7,7 +7,6 @@ const SEGNALAZIONI_URL = PROTOCOL + ROOT +":" + PORT + "/segnalazioni";
 const RISULTATI_URL = PROTOCOL + ROOT +":" + PORT + "/kpi";
 const TIMEOUT_MS = 30000;
 
-// Id utente persistente nel browser (da sostituire se hai un login)
 function ottieniUserId() {
   let id = localStorage.getItem("user_id");
   if (!id) {
@@ -45,13 +44,13 @@ function messaggioErrore(err) {
     : `Errore: ${err.message}`;
 }
 
-// ===== Elementi della pagina =====
+//Elementi della pagina
 const finestra = document.querySelector(".chat-window");
 const lista = document.querySelector(".message-list");
 const input = document.querySelector(".message-input");
 const bottone = document.querySelector(".send-button");
 
-// ===== Chiamata al server =====
+//Chiamata al server
 async function chiamaServer(testo) {
   const res = await fetch(CHAT_URL, {
     ...creaRichiesta(testo),
@@ -67,7 +66,6 @@ async function chiamaServer(testo) {
   return risposta;
 }
 
-// ===== Interfaccia =====
 function aggiungiMessaggio(testo, tipo) {
   const li = document.createElement("li");
   li.className = `message ${tipo}`;
@@ -105,11 +103,10 @@ async function invia() {
 
 bottone.addEventListener("click", invia);
 input.addEventListener("keydown", (e) => {
-  // isComposing: non inviare mentre si compone un carattere (IME)
   if (e.key === "Enter" && !e.isComposing) invia();
 });
 
-// ===== Form con due input: la risposta è una lista =====
+// Colonna sinistra Segnalazioni
 const ricercaForm = document.querySelector(".ricerca-form");
 const ricercaBottone = ricercaForm.querySelector("button");
 const ricercaStato = document.querySelector(".ricerca-stato");
@@ -125,7 +122,6 @@ async function chiediLista(dati) {
 
   if (!res.ok) throw new Error(`Il server ha risposto ${res.status}`);
 
-  // La lista è dentro l'oggetto, nella chiave "segnalazioni"
   const { segnalazioni } = await res.json();
   if (!Array.isArray(segnalazioni)) {
     throw new Error("Il server non ha restituito una lista");
@@ -140,7 +136,6 @@ function formattaValore(valore) {
   return String(valore ?? "-");
 }
 
-// Testo o numero: una riga. Oggetto: una riga "campo: valore" per ogni campo
 function creaElemento(elemento) {
   const li = document.createElement("li");
 
@@ -150,7 +145,6 @@ function creaElemento(elemento) {
   }
 
   for (const [campo, valore] of Object.entries(elemento)) {
-    // Salta i campi vuoti (null o liste vuote)
     if (valore === null || (Array.isArray(valore) && !valore.length)) continue;
 
     const riga = document.createElement("div");
@@ -163,7 +157,7 @@ function creaElemento(elemento) {
 }
 
 ricercaForm.addEventListener("submit", async (e) => {
-  e.preventDefault(); // evita il ricaricamento della pagina
+  e.preventDefault();
 
   const campi = new FormData(ricercaForm);
   const dati = {
@@ -191,7 +185,7 @@ ricercaForm.addEventListener("submit", async (e) => {
   }
 });
 
-// ===== Colonna destra: GET che restituisce una lista =====
+// Colonna destra dei kpi
 const risultatiBottone = document.querySelector(".risultati-aggiorna");
 const risultatiStato = document.querySelector(".risultati-stato");
 const risultatiLista = document.querySelector(".risultati-lista");
@@ -203,7 +197,6 @@ async function chiediRisultati() {
 
   if (!res.ok) throw new Error(`Il server ha risposto ${res.status}`);
 
-  // Accetta sia una lista diretta sia un oggetto che la contiene
   const dati = await res.json();
   const elementi = Array.isArray(dati)
     ? dati
@@ -234,4 +227,4 @@ async function caricaRisultati() {
 }
 
 risultatiBottone.addEventListener("click", caricaRisultati);
-caricaRisultati(); // primo caricamento all'apertura della pagina
+caricaRisultati();

@@ -134,7 +134,7 @@ class SimulaScenarioInput(BaseModel):
     delta_tassi: float = Field(
         default=0, description="Variazione dei tassi in punti percentuali, es. 1.5 per passare dal 3% al 4,5%"
     )
-    
+
 class ChatRequest(BaseModel):
     user_id: str
     session_id: Optional[str] = None

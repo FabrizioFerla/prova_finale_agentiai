@@ -87,7 +87,7 @@ def react_agent(
 
         for tool_call in message.tool_calls:
             tool_name = tool_call["name"]
-            tool_args = tool_call["args"]        # già un dict, niente json.loads
+            tool_args = tool_call["args"]
             print(f"\t🔧 Action: {tool_name}({tool_args})")
 
             if tool_name in tools.TOOL_FUNCTIONS:
@@ -148,7 +148,6 @@ def controllo_codice(answer: str, trace: list[dict]) -> model.Critique | None:
         problemi.append(("completeness", "Nessuna risposta finale prodotta"))
     if trace and all(t["observation"].startswith('{"error"') for t in trace):
         problemi.append(("accuracy", "Tutti i tool sono andati in errore"))
-    # la pagina serve solo se la risposta contiene numeri diversi dagli anni
     ha_numeri = re.search(r"\b(?!(?:19|20)\d{2}\b)\d", answer)
     ha_pagina = re.search(r"\bp(ag(ina|g)?)?\.?\s*\d+", answer, re.I)
     if trace and ha_numeri and not ha_pagina:
@@ -183,17 +182,12 @@ def reflexion_agent(question: str, max_iterations) -> model.ReflexionResult:
     """
 
     history: list[model.ReflexionEntry] = []
-    critical_memory: list[model.Critique] = []  # accumulate critiques
+    critical_memory: list[model.Critique] = []
 
     # Loop di Reflexion
     for iteration in range(1, max_iterations + 1):
         print(f"\n🔄 ITERATION {iteration}/{max_iterations}")
         print("-" * 50)
-
-        # ----------------- Step 1: Arricchisci la domanda con i feedback critici (se presenti) -----------------
-        #
-        #   - iterazione 0: avrò la stessa domanda originale
-        #   - iterazioni successive: se ho feedback critici, li aggiungo alla domanda per guidare il ReAct agent a migliorare
         enriched_question = question
         if critical_memory:
             problems_str = "\n".join(
@@ -217,7 +211,6 @@ def reflexion_agent(question: str, max_iterations) -> model.ReflexionResult:
 
                 Make sure to address ALL these problems in your response."""
 
-        # ------------------ Step 2: Esegui il ReAct Agent con la domanda (arricchita) -----------------
         print("************* 1. ReAct Agent Execution *************")
 
         print(f"⚙️  Esecuzione ReAct Agent")
@@ -227,12 +220,8 @@ def reflexion_agent(question: str, max_iterations) -> model.ReflexionResult:
         print("****************************************************")
 
         print("************* 2. Reflexion Agent Execution *************")
-        # ------------------ Step 3: Reflexion - critica la risposta e aggiorna la memoria critica -----------------
         print(f"\n🪞 Reflexion Agent Execution")
-        # prima il controllo da codice; il critico LLM parte solo se il controllo passa
         critique = controllo_codice(answer, trace) or reflector(question, answer, trace)
-        # aggiungo la critica alla memoria critica (anche se non soddisfacente, per tenere traccia di tutti i feedback)
-        # se non soddisfacente, questa critica guiderà l'arricchimento della domanda alla prossima iterazione
         critical_memory.append(critique)
 
         print(f"📊 Punteggio: {critique.quality_score}/10")
@@ -241,8 +230,6 @@ def reflexion_agent(question: str, max_iterations) -> model.ReflexionResult:
             print(f"⚠️  Problemi: {[p.description for p in critique.problems]}")
         if critique.suggestions:
             print(f"💡 Suggerimenti: {critique.suggestions}")
-
-        # Salvo tutto nella storia delle iterazioni
         history.append(
             model.ReflexionEntry(
                 iteration=iteration,
@@ -251,8 +238,6 @@ def reflexion_agent(question: str, max_iterations) -> model.ReflexionResult:
                 critique=critique,
             )
         )
-
-        # ------------------ Step 4: Se la risposta è soddisfacente, interrompi il ciclo -----------------
         if critique.is_satisfactory:
             print(f"\n✅ RISPOSTA ACCETTATA all'iterazione {iteration}!")
             break
@@ -261,8 +246,6 @@ def reflexion_agent(question: str, max_iterations) -> model.ReflexionResult:
             print(f"\n🔁 Non soddisfacente. Riprovo con i feedback...")
 
         print("****************************************************")
-
-    # Estrai la risposta finale e il punteggio finale dalla storia
     final_answer = history[-1].answer
     if not history[-1].critique.is_satisfactory:
         final_answer = "⚠️ Risposta da verificare\n\n" + final_answer

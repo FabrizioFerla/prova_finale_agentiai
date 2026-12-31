@@ -1,7 +1,6 @@
 #IMPORT
 import re
 import json
-
 import modules.costanti as costanti
 import modules.model as model
 import modules.utility as utility
@@ -17,7 +16,6 @@ from docling_core.types.doc import DocItemLabel, TableItem, TextItem
 
 
 # FASE OFFLINE
-
 def list_pdfs(folder: Path) -> list[Path]:
     """Restituisce i file PDF presenti nella cartella."""
     return sorted(f for f in folder.iterdir() if f.is_file() and f.suffix.lower() == ".pdf")
@@ -65,7 +63,6 @@ def parse_corpus(folder: Path = costanti.DOCUMENTS) -> tuple[list[model.TableMod
         texts.extend(pdf_texts)
     return tables, texts
 
-
 # Traformazione testi e tabelle in Fatti
 def raw_facts(tables: list[model.TableModel]) -> list[dict]:
     """Ogni cella numerica sotto una colonna con un anno diventa un fatto: fonte, etichetta, anno, valore."""
@@ -100,13 +97,13 @@ def text_facts(texts: list[model.TextModel]) -> list[dict]:
 
     facts, visti = [], set()
     for source in sorted({t.source for t in texts}):
-        for blocco in utility.blocchi_documento(source, texts, [], budget):     # solo testo, niente tabelle
+        for blocco in utility.blocchi_documento(source, texts, [], budget):
             risposta = get_llm().invoke(istruzioni + blocco, model.FattiTesto)
             for f in risposta.fatti:
                 if not utility._verifica_frase(f.frase, blocco):
                     continue
                 chiave = (source, f.etichetta, f.anno, f.valore, f.frase)
-                if chiave in visti:                                     # stesso fatto già estratto
+                if chiave in visti:
                     continue
                 visti.add(chiave)
                 facts.append({
@@ -144,17 +141,17 @@ def check_totals(tables: list[model.TableModel]) -> list[model.Segnalazione]:
     for table in tables:
         if not table.rows or "totale" not in table.markdown.lower():
             continue
-        prima, *colonne = table.rows[0].keys()                     # la prima colonna è l'etichetta
+        prima, *colonne = table.rows[0].keys()
         righe = [(str(row[prima]).strip(), [utility.to_number(row[c]) for c in colonne])
                  for row in table.rows]
 
-        for i, colonna in enumerate(colonne):                      # una colonna (anno) alla volta
+        for i, colonna in enumerate(colonne):
             anno = re.search(r"(19|20)\d\d", str(colonna))
             anno = int(anno.group()) if anno else None
             voci, subtotali = [], []
 
             for etichetta, numeri in righe:
-                if all(n is None for n in numeri):                 # intestazione: si riparte
+                if all(n is None for n in numeri):
                     voci, subtotali = [], []
                     continue
                 valore = numeri[i]
@@ -166,7 +163,7 @@ def check_totals(tables: list[model.TableModel]) -> list[model.Segnalazione]:
 
                 parziale, voci = sum(voci), []
                 if subtotali and not utility._diversi(valore, sum(subtotali) + parziale, costanti.TOLLERANZA_QUADRATURA):
-                    subtotali = []                                 # totale generale che torna
+                    subtotali = []
                     continue
                 if utility._diversi(valore, parziale, costanti.TOLLERANZA_QUADRATURA):
                     segnalazioni.append(model.Segnalazione(
@@ -193,13 +190,12 @@ def compute_and_check(facts: list[dict], abbinamenti: dict[str, str],
 
     # 1. KPI LETTI: (documento, anno, kpi) -> valore e fonte
     letti = {}
-    occorrenze = defaultdict(list)                                    # tutti i valori, per il controllo interno
+    occorrenze = defaultdict(list)
     for f in facts:
         kpi = abbinamenti.get(f["label"].lower().strip())
         if not kpi or f["value"] is None:
             continue
         occorrenze[(f["source"], f["year"], kpi)].append(f)
-        # setdefault tiene la prima occorrenza: gli schemi principali vengono prima delle note
         letti.setdefault((f["source"], f["year"], kpi), {"valore": f["value"], "fonti": [utility._fonte(f)]})
 
     # 2. KPI CALCOLATI, per ogni documento e anno
@@ -209,21 +205,20 @@ def compute_and_check(facts: list[dict], abbinamenti: dict[str, str],
         """Preferisce il valore calcolato (es. pfn dalle sue componenti) a quello letto."""
         return calcolati.get((doc, anno, kpi)) or letti.get((doc, anno, kpi))
 
-    coppie = sorted({(d, a) for d, a, _ in letti})                    # ogni coppia documento-anno
+    coppie = sorted({(d, a) for d, a, _ in letti})
 
     for doc, anno in coppie:
         for kpi, (ingressi, funzione, formula, schema) in costanti.FORMULE.items():
             dati = [valore(doc, anno + scarto, nome) for nome, scarto in ingressi]
-            if any(d is None for d in dati):                           # manca un dato: non si calcola
+            if any(d is None for d in dati):
                 continue
             numeri = [d["valore"] for d in dati]
             try:
                 risultato = funzione(*numeri)
-            except ZeroDivisionError:                                  # es. ebitda = 0
+            except ZeroDivisionError:
                 continue
             calcolati[(doc, anno, kpi)] = {
                 "valore": round(risultato, 4),
-                # es. "pfn / ebitda = 33.200 / 9.100 = 3,65"
                 "calcolo": f"{formula} = " + schema.format(*[round(n, 2) for n in numeri]) + f" = {round(risultato, 2)}",
                 "fonti": list(dict.fromkeys(fonte for d in dati for fonte in d["fonti"])),
             }
@@ -236,7 +231,7 @@ def compute_and_check(facts: list[dict], abbinamenti: dict[str, str],
     # 3. CONTROLLI
     segnalazioni = check_totals(tables)
 
-    # 3a. stesso KPI, stesso anno, valori diversi in documenti diversi
+    #Stesso KPI, stesso anno, valori diversi in documenti diversi
     per_kpi = defaultdict(list)
     for (doc, anno, nome), v in letti.items():
         per_kpi[(anno, nome)].append((doc, v["valore"]))
@@ -250,7 +245,7 @@ def compute_and_check(facts: list[dict], abbinamenti: dict[str, str],
                 fonti=[fonte for doc, _ in valori for fonte in letti[(doc, anno, nome)]["fonti"]],
             ))
 
-    # 3a-bis. stesso KPI, stesso anno, valori diversi nello stesso documento (es. tabella e testo)
+    #Stesso KPI, stesso anno, valori diversi nello stesso documento (es. tabella e testo)
     for (doc, anno, nome), fatti in occorrenze.items():
         distinti = []
         for f in fatti:
@@ -265,7 +260,7 @@ def compute_and_check(facts: list[dict], abbinamenti: dict[str, str],
                 fonti=[utility._fonte(d) for d in distinti],
             ))
 
-    # 3b. valore dichiarato diverso da quello ricalcolato
+    #Valore dichiarato diverso da quello ricalcolato
     for (doc_c, anno, nome), c in calcolati.items():
         for doc, v in per_kpi.get((anno, nome), []):
             if not utility._diversi(v, c["valore"], costanti.TOLLERANZA_CALCOLO):
@@ -279,7 +274,7 @@ def compute_and_check(facts: list[dict], abbinamenti: dict[str, str],
                 fonti=list(dict.fromkeys(letti[(doc, anno, nome)]["fonti"] + c["fonti"])),
             ))
 
-    # 3c. covenant: PFN/EBITDA (calcolato o letto) sopra la soglia contrattuale
+    #Covenant: PFN/EBITDA (calcolato o letto) sopra la soglia contrattuale
     for doc, anno in coppie:
         c = valore(doc, anno, "pfn_ebitda")
         if c and c["valore"] > costanti.SOGLIA_COVENANT:

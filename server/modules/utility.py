@@ -76,13 +76,13 @@ def blocchi_documento(source: str, texts: list[model.TextModel], tables: list[mo
     """
     elementi = [(t.page or 0, t.text) for t in texts if t.source == source]
     elementi += [(t.page or 0, t.markdown) for t in tables if t.source == source]
-    elementi.sort(key=lambda e: e[0])          # ordinamento stabile: i testi restano in ordine
+    elementi.sort(key=lambda e: e[0])
 
     blocchi, corrente, token_correnti = [], [], 0
     for _, pezzo in elementi:
         parti = _split_lungo(pezzo, budget) if count_tokens(pezzo) > budget else [pezzo]
         for parte in parti:
-            n = count_tokens(parte) + 2        # +2 per il separatore "\n\n"
+            n = count_tokens(parte) + 2
             if corrente and token_correnti + n > budget:
                 blocchi.append("\n\n".join(corrente))
                 corrente, token_correnti = [], 0

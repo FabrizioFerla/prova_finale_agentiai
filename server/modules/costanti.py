@@ -33,6 +33,9 @@ TOLLERANZA_CALCOLO = 0.02
 TOLLERANZA_INTERNA = 0.02
 TOLLERANZA_QUADRATURA = 0.0005
 
+MAX_MESSAGGI = 20
+
+#Formule KPI
 FORMULE = {
     "pfn": ([("debiti_lungo", 0), ("debiti_breve", 0), ("liquidita", 0)],
             lambda dl, db, liq: dl + db - liq,

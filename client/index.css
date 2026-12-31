@@ -2,7 +2,6 @@
   box-sizing: border-box;
 }
 
-/* La pagina occupa tutta la finestra: scorrono le singole colonne */
 body {
   display: flex;
   flex-direction: column;
@@ -15,7 +14,6 @@ body {
   background: #f4f5f7;
 }
 
-/* Sinistra: form e lista. Centro: chat (più larga). Destra: nuova colonna */
 main {
   flex: 1;
   min-height: 0;
@@ -26,7 +24,6 @@ main {
   gap: 1.5rem;
 }
 
-/* ===== Riquadro comune alle tre colonne ===== */
 .card {
   display: flex;
   flex-direction: column;
@@ -40,7 +37,6 @@ main {
   box-shadow: 2px 2px 5px rgba(0, 0, 0, 0.1);
 }
 
-/* ===== Form e lista dei risultati (stesso stile della chat) ===== */
 .ricerca-form {
   display: flex;
   flex-direction: column;
@@ -95,7 +91,6 @@ main {
   border-top: 1px solid #ccc;
 }
 
-/* ===== Chat (From Uiverse.io by ahmed150up) ===== */
 .chat-header {
   background-color: #333;
   color: #fff;
@@ -145,7 +140,6 @@ main {
   box-shadow: 0 4px 18px 0 rgba(0, 0, 0, 0.25);
 }
 
-/* ===== Terza colonna: risultati della GET ===== */
 .risultati-header {
   display: flex;
   align-items: center;
@@ -180,7 +174,6 @@ button:focus-visible {
   outline-offset: -1px;
 }
 
-/* ===== Schermi medi: due colonne, la terza va sotto a tutta larghezza ===== */
 @media (max-width: 1000px) {
   body {
     height: auto;
@@ -210,7 +203,6 @@ button:focus-visible {
   }
 }
 
-/* ===== Schermi stretti: le colonne si impilano ===== */
 @media (max-width: 700px) {
   main {
     grid-template-columns: minmax(0, 1fr);

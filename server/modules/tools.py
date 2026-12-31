@@ -5,7 +5,7 @@ import modules.model as model
 import modules.costanti as costanti
 from modules.storage import get_embed_model
 from functools import cache
-from pydantic import BaseModel, Field
+from pydantic import BaseModel
 from llama_index.retrievers.bm25 import BM25Retriever
 from llama_index.core.retrievers import QueryFusionRetriever
 from llama_index.vector_stores.chroma import ChromaVectorStore
