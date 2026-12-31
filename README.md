@@ -291,9 +291,9 @@ Restituisce la lista dei kpi calcolati dai documenti
 
 - Aggiungere valutazione del sistema RAG con RAGAS
 - Aggiungere monitoraggio con LangSmith
-- Pacchettizzare la parte online e offline e la parte frontEnd in container Docker per separare le responsabilità
-- Sviluppare la parte FrontEnd con un framework tipo Angular o React
-- Dare uno stile più appriato alla chat per distinguere i messaggi inviati all'agente dalle sue risposte
+- Pacchettizzare la parte online e offline e la parte frontend in container Docker per separare le responsabilità
+- Sviluppare la parte frontend con un framework tipo Angular o React
+- Dare uno stile più appropiato alla chat per distinguere i messaggi inviati all'agente dalle sue risposte
 - Nella pagina Aggiungere una sezione in cui è possibile aggiungere documenti
 
 ## NOTE!
